@@ -2,8 +2,8 @@
 // ABOUTME: Deliberately a webview, not VS Code's diff editor — that would render every secret as plain text.
 
 import * as vscode from "vscode";
-import { randomBytes } from "node:crypto";
 import { describe, summarize, type DiffRow } from "./diff";
+import { contentSecurityPolicy, createNonce } from "./webview";
 
 /** A choice in the Old/New dropdowns. `value` is "none", "current", or a timestamp. */
 export interface VersionOption {
@@ -91,12 +91,8 @@ export class HistoryPanel {
   }
 
   private static html(content: PanelContent): string {
-    const nonce = randomBytes(16).toString("base64");
-    const csp = [
-      "default-src 'none'",
-      "style-src 'unsafe-inline'",
-      `script-src 'nonce-${nonce}'`,
-    ].join("; ");
+    const nonce = createNonce();
+    const csp = contentSecurityPolicy(nonce);
 
     // Values reach the page as JSON in a script block, never interpolated into markup.
     const data = JSON.stringify(content).replace(/</g, "\\u003c");

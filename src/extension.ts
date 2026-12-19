@@ -15,6 +15,15 @@ const textAllowed = new Set<string>();
 /** URIs currently being swapped into the redacted editor (avoids re-entrancy). */
 const inFlight = new Set<string>();
 
+/** The string entries of a `.shushrc.json` `patterns` array. Throws if the file is missing or invalid. */
+async function readConfigPatterns(uri: vscode.Uri): Promise<string[]> {
+  const bytes = await vscode.workspace.fs.readFile(uri);
+  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { patterns?: unknown };
+  return Array.isArray(parsed.patterns)
+    ? parsed.patterns.filter((p): p is string => typeof p === "string")
+    : [];
+}
+
 /** Loads and caches the extra patterns from settings + committed config files. */
 class ConfigStore {
   private patterns: string[] = [];
@@ -28,15 +37,7 @@ class ConfigStore {
     for (const folder of vscode.workspace.workspaceFolders ?? []) {
       const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE);
       try {
-        const bytes = await vscode.workspace.fs.readFile(uri);
-        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { patterns?: unknown };
-        if (Array.isArray(parsed.patterns)) {
-          for (const p of parsed.patterns) {
-            if (typeof p === "string") {
-              fromFiles.push(p);
-            }
-          }
-        }
+        fromFiles.push(...(await readConfigPatterns(uri)));
       } catch {
         // no config file in this folder, or it's invalid — skip it
       }
@@ -92,13 +93,7 @@ async function addPattern(pattern: string): Promise<void> {
   const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE);
   let config: { patterns: string[] } = { patterns: [] };
   try {
-    const bytes = await vscode.workspace.fs.readFile(uri);
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { patterns?: unknown };
-    config = {
-      patterns: Array.isArray(parsed.patterns)
-        ? parsed.patterns.filter((p): p is string => typeof p === "string")
-        : [],
-    };
+    config = { patterns: await readConfigPatterns(uri) };
   } catch {
     // starting a fresh config
   }
@@ -157,10 +152,14 @@ async function offerPurgeOnDisable(history: HistoryStore): Promise<void> {
   if (choice === "Delete them") {
     const count = await history.clearAll(openProtectedUris());
     HistoryPanel.closeAll();
-    void vscode.window.showInformationMessage(
-      `Shush: cleared stored history for ${count} file${count === 1 ? "" : "s"}.`
-    );
+    reportHistoryCleared(count);
   }
+}
+
+function reportHistoryCleared(count: number): void {
+  void vscode.window.showInformationMessage(
+    `Shush: cleared stored history for ${count} file${count === 1 ? "" : "s"}.`
+  );
 }
 
 /** URIs currently open in the redacted editor — a safety net for `clearAll`. */
@@ -188,7 +187,7 @@ export function activate(context: vscode.ExtensionContext): void {
       maxVersions: config.get<number>(MAX_VERSIONS_KEY, 10),
     };
   });
-  context.subscriptions.push(RedactedEnvEditorProvider.register(context, history));
+  context.subscriptions.push(RedactedEnvEditorProvider.register(history));
 
   void store.reload().then(() => sweepOpenTabs(store));
 
@@ -286,9 +285,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const count = await history.clearAll(openProtectedUris());
       HistoryPanel.closeAll(); // an open history tab would outlive the data it shows
-      void vscode.window.showInformationMessage(
-        `Shush: cleared stored history for ${count} file${count === 1 ? "" : "s"}.`
-      );
+      reportHistoryCleared(count);
     }),
 
     vscode.commands.registerCommand("shush.openConfig", async () => {

@@ -10,10 +10,11 @@ import {
   sanitizeEnvValue,
   type SnapshotMeta,
 } from "./model";
-import { randomBytes } from "node:crypto";
 import { diffEntries, type DiffRow, type Entry } from "./diff";
 import { HistoryPanel } from "./historyPanel";
 import { filterRows } from "./search";
+import { basename } from "./glob";
+import { contentSecurityPolicy, createNonce } from "./webview";
 
 type Format = "env" | "json";
 
@@ -271,10 +272,7 @@ function stamp(at: number): string {
 export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvider {
   public static readonly viewType = "shush.redactedEditor";
 
-  public static register(
-    context: vscode.ExtensionContext,
-    history: HistoryStore
-  ): vscode.Disposable {
+  public static register(history: HistoryStore): vscode.Disposable {
     return vscode.window.registerCustomEditorProvider(
       RedactedEnvEditorProvider.viewType,
       new RedactedEnvEditorProvider(history),
@@ -306,7 +304,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         note: parsed.note,
         format: parsed.format,
         historyEnabled: this.history.enabled,
-        fileName: document.uri.path.split("/").pop(),
+        fileName: basename(document.uri.path),
       });
     };
 
@@ -608,7 +606,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     HistoryPanel.show(
       key,
       {
-        fileName: document.uri.path.split("/").pop() ?? "secrets",
+        fileName: basename(document.uri.path),
         beforeLabel,
         afterLabel: label(after),
         single,
@@ -639,7 +637,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     await this.openHistoryTab(document, String(at), "current");
 
     const confirm = await vscode.window.showWarningMessage(
-      `Replace ${document.uri.path.split("/").pop()} with the version from ${new Date(at).toLocaleString()}?`,
+      `Replace ${basename(document.uri.path)} with the version from ${new Date(at).toLocaleString()}?`,
       {
         modal: true,
         detail:
@@ -713,12 +711,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
   }
 
   private html(): string {
-    const n = this.nonce();
-    const csp = [
-      "default-src 'none'",
-      "style-src 'unsafe-inline'",
-      `script-src 'nonce-${n}'`,
-    ].join("; ");
+    const n = createNonce();
+    const csp = contentSecurityPolicy(n);
 
     return /* html */ `<!DOCTYPE html>
 <html lang="en">
@@ -1016,7 +1010,6 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     if (!open) { vscode.postMessage({ type: 'versions' }); }
   });
 
-
   document.getElementById('toggleAll').addEventListener('click', () => {
     allRevealed = !allRevealed;
     document.getElementById('toggleAll').textContent = allRevealed ? 'Hide all' : 'Reveal all';
@@ -1132,9 +1125,5 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 </script>
 </body>
 </html>`;
-  }
-
-  private nonce(): string {
-    return randomBytes(16).toString("base64");
   }
 }
