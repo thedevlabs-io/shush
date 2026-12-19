@@ -1,7 +1,7 @@
 {
   "name": "shush",
-  "displayName": "Shush",
-  "description": "Opens .env, .dev.vars, and JSON config files with their values redacted, so secrets never flash on screen during calls or screen shares.",
+  "displayName": "Shush: Redacted .env Editor",
+  "description": "Open .env, .dev.vars and JSON config files with every value masked, so secrets stay hidden during calls, demos and screen shares.",
   "version": "0.4.0",
   "publisher": "thedevlabs-io",
   "author": {
@@ -9,6 +9,10 @@
   },
   "license": "MIT",
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0e0e10",
+    "theme": "dark"
+  },
   "homepage": "https://github.com/thedevlabs-io/shush",
   "repository": {
     "type": "git",
@@ -25,12 +29,19 @@
   ],
   "keywords": [
     "env",
-    "secrets",
-    "privacy",
-    "screen share",
     "dotenv",
+    ".env",
+    "dev.vars",
+    "secrets",
     "redact",
+    "mask",
+    "hide",
+    "privacy",
+    "security",
+    "screen share",
+    "streaming",
     "cloudflare",
+    "wrangler",
     "firebase"
   ],
   "activationEvents": [
