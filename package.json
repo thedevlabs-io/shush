@@ -1,7 +1,7 @@
 {
   "name": "shush",
-  "displayName": "Shush",
-  "description": "Opens .env, .dev.vars, and JSON config files with their values redacted, so secrets never flash on screen during calls or screen shares.",
+  "displayName": "Shush: Redacted .env Editor",
+  "description": "Open .env, .dev.vars and JSON config files with every value masked, so secrets stay hidden during calls, demos and screen shares.",
   "version": "0.4.0",
   "publisher": "thedevlabs-io",
   "author": {
@@ -9,6 +9,10 @@
   },
   "license": "MIT",
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0e0e10",
+    "theme": "dark"
+  },
   "homepage": "https://github.com/thedevlabs-io/shush",
   "repository": {
     "type": "git",
@@ -25,12 +29,19 @@
   ],
   "keywords": [
     "env",
-    "secrets",
-    "privacy",
-    "screen share",
     "dotenv",
+    ".env",
+    "dev.vars",
+    "secrets",
     "redact",
+    "mask",
+    "hide",
+    "privacy",
+    "security",
+    "screen share",
+    "streaming",
     "cloudflare",
+    "wrangler",
     "firebase"
   ],
   "activationEvents": [
@@ -65,23 +76,28 @@
     "commands": [
       {
         "command": "shush.protectActiveFile",
-        "title": "Shush: Protect this file (add to .shushrc.json)"
+        "title": "Protect Active File...",
+        "category": "Shush"
       },
       {
         "command": "shush.openConfig",
-        "title": "Shush: Open project config (.shushrc.json)"
+        "title": "Open Project Config (.shushrc.json)",
+        "category": "Shush"
       },
       {
         "command": "shush.openAsText",
-        "title": "Shush: Open active file as plain text"
+        "title": "Reopen Active File as Plain Text",
+        "category": "Shush"
       },
       {
         "command": "shush.toggleHistory",
-        "title": "Shush: Turn version history on or off"
+        "title": "Toggle Version History",
+        "category": "Shush"
       },
       {
         "command": "shush.clearHistory",
-        "title": "Shush: Delete all stored version history"
+        "title": "Delete All Stored Version History",
+        "category": "Shush"
       }
     ],
     "configuration": {
@@ -94,21 +110,24 @@
           },
           "default": [],
           "scope": "resource",
-          "description": "Additional glob patterns to redact, on top of the built-in .env / .dev.vars patterns. Committing these to .shushrc.json shares them with your team."
+          "markdownDescription": "Extra glob patterns to open in the redacted editor, on top of the built-in `.env` and `.dev.vars` patterns. To share patterns with your team, commit them to `.shushrc.json` instead. Matching files are swapped into the redacted editor after they open, so the raw file can show for a moment.",
+          "order": 0
         },
         "shush.history.enabled": {
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "markdownDescription": "Keep a version history of protected files. **Off by default.** Snapshots are taken on save and stored encrypted in your OS credential store — never in the workspace, so they cannot be committed. User-scoped only: a workspace cannot switch this on for you."
+          "markdownDescription": "Keep a version history of protected files. **Off by default.** A snapshot is taken on each save and stored encrypted in your OS credential store, never in the workspace, so it cannot be committed. This is a user setting only: a workspace cannot turn it on for you.",
+          "order": 1
         },
         "shush.history.maxVersions": {
-          "type": "number",
+          "type": "integer",
           "default": 10,
           "minimum": 1,
           "maximum": 50,
           "scope": "application",
-          "description": "How many versions to keep per file. Older versions are discarded."
+          "description": "How many versions to keep for each file, from 1 to 50. Older versions are deleted.",
+          "order": 2
         }
       }
     }

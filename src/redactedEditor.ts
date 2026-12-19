@@ -10,10 +10,17 @@ import {
   sanitizeEnvValue,
   type SnapshotMeta,
 } from "./model";
-import { randomBytes } from "node:crypto";
 import { diffEntries, type DiffRow, type Entry } from "./diff";
 import { HistoryPanel } from "./historyPanel";
 import { filterRows } from "./search";
+import { basename } from "./glob";
+import {
+  CLOSE_ICON,
+  contentSecurityPolicy,
+  createNonce,
+  EYE_ICON,
+  EYE_OFF_ICON,
+} from "./webview";
 
 type Format = "env" | "json";
 
@@ -271,10 +278,7 @@ function stamp(at: number): string {
 export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvider {
   public static readonly viewType = "shush.redactedEditor";
 
-  public static register(
-    context: vscode.ExtensionContext,
-    history: HistoryStore
-  ): vscode.Disposable {
+  public static register(history: HistoryStore): vscode.Disposable {
     return vscode.window.registerCustomEditorProvider(
       RedactedEnvEditorProvider.viewType,
       new RedactedEnvEditorProvider(history),
@@ -306,7 +310,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         note: parsed.note,
         format: parsed.format,
         historyEnabled: this.history.enabled,
-        fileName: document.uri.path.split("/").pop(),
+        fileName: basename(document.uri.path),
       });
     };
 
@@ -446,7 +450,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
             return "Use letters, digits, _ . - and start with a letter or underscore.";
           }
           if (taken.has(k)) {
-            return `"${k}" already exists here — edit it instead of overwriting it.`;
+            return `"${k}" already exists here. Edit it instead of overwriting it.`;
           }
           if (format === "json" && isUnsafeJsonSegment(k)) {
             return `"${k}" can't be used as a key.`;
@@ -524,7 +528,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     const picked = await vscode.window.showQuickPick(
       containers.map((c) => ({
         label: c.path || "(root)",
-        description: c.isArray ? "array — appends an item" : undefined,
+        description: c.isArray ? "array, appends an item" : undefined,
         container: c,
       })),
       { title: "Shush: where should the new value go?" }
@@ -608,13 +612,13 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     HistoryPanel.show(
       key,
       {
-        fileName: document.uri.path.split("/").pop() ?? "secrets",
+        fileName: basename(document.uri.path),
         beforeLabel,
         afterLabel: label(after),
         single,
         rows,
         options: [
-          { value: "none", label: "— nothing (show one version)" },
+          { value: "none", label: "Nothing (show one version)" },
           { value: "current", label: "current file" },
           ...versions.map((v) => ({ value: String(v.at), label: stamp(v.at) })),
         ],
@@ -639,7 +643,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     await this.openHistoryTab(document, String(at), "current");
 
     const confirm = await vscode.window.showWarningMessage(
-      `Replace ${document.uri.path.split("/").pop()} with the version from ${new Date(at).toLocaleString()}?`,
+      `Replace ${basename(document.uri.path)} with the version from ${new Date(at).toLocaleString()}?`,
       {
         modal: true,
         detail:
@@ -713,12 +717,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
   }
 
   private html(): string {
-    const n = this.nonce();
-    const csp = [
-      "default-src 'none'",
-      "style-src 'unsafe-inline'",
-      `script-src 'nonce-${n}'`,
-    ].join("; ");
+    const n = createNonce();
+    const csp = contentSecurityPolicy(n);
 
     return /* html */ `<!DOCTYPE html>
 <html lang="en">
@@ -727,79 +727,105 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0; margin: 0; }
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
+         color: var(--vscode-foreground); padding: 0; margin: 0; }
   .header { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); }
-  .bar { display: flex; align-items: center; gap: 10px;
-         padding: 10px 14px; background: var(--vscode-editor-background);
+  .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+         padding: 8px 14px; background: var(--vscode-editor-background);
          border-bottom: 1px solid var(--vscode-panel-border); }
-  .bar .name { font-weight: 600; margin-right: auto; }
-  button { font: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background);
-           border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
+  .bar .name { font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis;
+               white-space: nowrap; }
+  button { font: inherit; line-height: 18px; color: var(--vscode-button-foreground);
+           background: var(--vscode-button-background);
+           border: 1px solid var(--vscode-button-border, transparent);
+           padding: 2px 10px; border-radius: 2px; cursor: pointer; }
+  button:hover { background: var(--vscode-button-hoverBackground); }
   button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  button:hover { opacity: .9; }
-  .note { padding: 8px 14px; background: var(--vscode-inputValidation-warningBackground, transparent);
-          border-bottom: 1px solid var(--vscode-panel-border); font-size: 12px; }
+  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button[aria-expanded=true] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button[aria-expanded=true]:hover { background: var(--vscode-button-hoverBackground); }
+  button[aria-expanded=true], .find .scope button[aria-pressed=true] {
+    outline: 1px solid var(--vscode-contrastActiveBorder, transparent); outline-offset: -1px; }
+  button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .note { padding: 8px 14px; font-size: 12px;
+          color: var(--vscode-inputValidation-warningForeground, var(--vscode-foreground));
+          background: var(--vscode-inputValidation-warningBackground, transparent);
+          border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-panel-border)); }
   table { border-collapse: collapse; width: 100%; }
-  td { padding: 6px 14px; vertical-align: middle; border-bottom: 1px solid var(--vscode-panel-border); }
-  td.key { font-family: var(--vscode-editor-font-family); white-space: nowrap;
-           color: var(--vscode-symbolIcon-variableForeground); }
+  td { padding: 4px 14px; vertical-align: middle; border-bottom: 1px solid var(--vscode-panel-border); }
+  #rows tr:hover td { background: var(--vscode-list-hoverBackground); }
+  td.key { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
+           white-space: nowrap; color: var(--vscode-symbolIcon-variableForeground); }
   td.val { width: 100%; }
-  tr.container td { font-family: var(--vscode-editor-font-family); font-weight: 600;
-                    color: var(--vscode-foreground); opacity: .8; }
-  .twisty { opacity: .5; margin-right: 4px; }
+  td.act { padding-left: 0; }
+  tr.container td { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
+                    font-weight: 600; color: var(--vscode-descriptionForeground); padding-top: 8px; }
+  .twisty { margin-right: 4px; }
   input { width: 100%; box-sizing: border-box; font-family: var(--vscode-editor-font-family);
+          font-size: var(--vscode-editor-font-size); line-height: 18px;
           color: var(--vscode-input-foreground); background: var(--vscode-input-background);
-          border: 1px solid var(--vscode-input-border, transparent); border-radius: 4px; padding: 4px 8px; }
-  .eye { background: transparent; color: var(--vscode-foreground); opacity: .65;
-         padding: 4px 6px; display: inline-flex; align-items: center; }
-  .eye:hover { opacity: 1; }
-  .empty { padding: 24px 14px; opacity: .7; }
-  .find { display: none; align-items: center; gap: 8px; padding: 8px 14px;
-          background: var(--vscode-editor-background);
+          border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; padding: 3px 6px; }
+  input::placeholder { color: var(--vscode-input-placeholderForeground); }
+  input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  input[type=checkbox] { width: auto; margin: 0; }
+  input[type=checkbox]:focus { outline-offset: 1px; }
+  .icon { display: inline-flex; align-items: center; justify-content: center; flex: none;
+          width: 24px; height: 24px; padding: 0; border-radius: 5px; border: 1px solid transparent;
+          color: var(--vscode-icon-foreground, var(--vscode-foreground)); background: transparent; }
+  .icon:hover { background: var(--vscode-toolbar-hoverBackground);
+                outline: 1px dashed var(--vscode-toolbar-hoverOutline, transparent); outline-offset: -1px; }
+  .icon svg { width: 16px; height: 16px; }
+  .empty { padding: 24px 14px; color: var(--vscode-descriptionForeground); }
+  .find { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 14px;
+          background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
           border-bottom: 1px solid var(--vscode-panel-border); font-size: 12px; }
-  .find input[type=search] { flex: 1; min-width: 120px; }
+  .find input[type=search], .find input[type=password], .find input[type=text] { flex: 1; min-width: 120px; width: auto; }
   .find .scope { display: inline-flex; gap: 2px; }
-  .find .scope button { padding: 3px 8px; font-size: 12px; }
+  .find .scope button { padding: 1px 8px; font-size: 12px; }
   .find .scope button[aria-pressed=true] { color: var(--vscode-button-foreground);
                                            background: var(--vscode-button-background); }
-  .find label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; opacity: .85; }
-  .find .count { white-space: nowrap; opacity: .7; min-width: 70px; text-align: right; }
+  .find .scope button[aria-pressed=true]:hover { background: var(--vscode-button-hoverBackground); }
+  .find label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+  .find .count { white-space: nowrap; color: var(--vscode-descriptionForeground); min-width: 70px; text-align: right; }
   mark { background: var(--vscode-editor-findMatchHighlightBackground, rgba(234,92,0,.33));
+         outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent);
          color: inherit; border-radius: 2px; }
   .versions { display: none; border-bottom: 1px solid var(--vscode-panel-border);
-              max-height: 40vh; overflow-y: auto; background: var(--vscode-editor-background); }
+              max-height: 40vh; overflow-y: auto;
+              background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
   .versions ul { list-style: none; margin: 0; padding: 4px 0; }
-  .versions li { display: flex; align-items: center; gap: 8px; padding: 4px 14px; font-size: 12px; }
+  .versions li { display: flex; align-items: center; gap: 6px; padding: 3px 14px; font-size: 12px; }
+  .versions li:hover { background: var(--vscode-list-hoverBackground); }
   .versions li .when { margin-right: auto; font-family: var(--vscode-editor-font-family); }
-  .versions .hint { padding: 6px 14px; opacity: .7; font-size: 12px; }
+  .versions .hint { padding: 6px 14px; color: var(--vscode-descriptionForeground); font-size: 12px; }
 </style>
 </head>
 <body>
   <div class="header">
   <div class="bar">
     <span class="name" id="name">secrets</span>
-    <button class="secondary" id="add">+ Add value</button>
-    <button class="secondary" id="findBtn" title="Find (Cmd/Ctrl+F)">Find</button>
-    <button class="secondary" id="historyBtn">History</button>
-    <button class="secondary" id="toggleAll">Reveal all</button>
-    <button class="secondary" id="openText">Open as text</button>
+    <button class="secondary" id="add" title="Add a new value. The value prompt hides what you type.">+ Add value</button>
+    <button class="secondary" id="findBtn" title="Find (Cmd/Ctrl+F)" aria-expanded="false" aria-controls="find">Find</button>
+    <button class="secondary" id="historyBtn" title="Stored versions of this file" aria-expanded="false" aria-controls="versions">History</button>
+    <button class="secondary" id="toggleAll" title="Show or hide every value">Reveal all</button>
+    <button class="secondary" id="openText" title="Reopen this file in the plain text editor">Open as text</button>
   </div>
-  <div class="find" id="find">
+  <div class="find" id="find" role="search">
     <input type="password" id="q" placeholder="Filter by name or value…" spellcheck="false"
            autocomplete="off" aria-label="Filter rows">
-    <button class="eye" id="qEye" title="Show / hide what you typed"></button>
-    <span class="scope" id="scope">
+    <button class="icon" id="qEye"></button>
+    <span class="scope" id="scope" role="group" aria-label="Match against">
       <button class="secondary" data-scope="both" aria-pressed="true">Both</button>
       <button class="secondary" data-scope="keys" aria-pressed="false">Names</button>
       <button class="secondary" data-scope="values" aria-pressed="false">Values</button>
     </span>
     <label><input type="checkbox" id="caseSensitive"> Match case</label>
     <span class="count" id="count"></span>
-    <button class="secondary" id="findClose" title="Close (Esc)">✕</button>
+    <button class="icon" id="findClose" title="Close (Esc)" aria-label="Close find">${CLOSE_ICON}</button>
   </div>
   <div class="versions" id="versions"></div>
   </div>
-  <div class="note" id="note" style="display:none"></div>
+  <div class="note" id="note" role="status" style="display:none"></div>
   <table id="rows"></table>
   <div class="empty" id="empty" style="display:none">No values found to redact.</div>
 <script nonce="${n}">
@@ -826,9 +852,15 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     vscode.setState({ scope: scope, caseSensitive: caseSensitive });
   }
 
-  // Feather icons (MIT) — inline so they render identically on every platform.
-  const EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const EYE = ${JSON.stringify(EYE_ICON)};
+  const EYE_OFF = ${JSON.stringify(EYE_OFF_ICON)};
+
+  /** Show the icon for the next action: an open eye while the field is masked. */
+  function paintEye(eye, masked, subject) {
+    eye.innerHTML = masked ? EYE : EYE_OFF;
+    eye.title = (masked ? 'Show ' : 'Hide ') + subject;
+    eye.setAttribute('aria-label', eye.title);
+  }
 
   /** Key text with the matched span marked. Values are never highlighted — they stay masked. */
   function labelInto(td, text) {
@@ -904,6 +936,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       input.type = allRevealed ? 'text' : 'password';
       input.value = r.value;
       input.spellcheck = false;
+      input.autocomplete = 'off';
+      input.setAttribute('aria-label', 'Value of ' + r.label);
       input.dataset.id = r.id;
       input.addEventListener('change', () => {
         vscode.postMessage({ type: 'edit', id: r.id, value: input.value });
@@ -912,13 +946,13 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       tr.appendChild(vd);
 
       const ed = document.createElement('td');
+      ed.className = 'act';
       const eye = document.createElement('button');
-      eye.className = 'eye';
-      eye.title = 'Show / hide this value';
-      eye.innerHTML = input.type === 'password' ? EYE : EYE_OFF;
+      eye.className = 'icon eye';
+      paintEye(eye, input.type === 'password', 'value');
       eye.addEventListener('click', () => {
         input.type = input.type === 'password' ? 'text' : 'password';
-        eye.innerHTML = input.type === 'password' ? EYE : EYE_OFF;
+        paintEye(eye, input.type === 'password', 'value');
       });
       ed.appendChild(eye);
       tr.appendChild(ed);
@@ -935,7 +969,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       p.className = 'hint';
       p.textContent =
         'Version history is off. When on, Shush keeps a snapshot of this file each time ' +
-        'you save it, encrypted in your OS credential store — never in the project folder.';
+        'you save it, encrypted in your OS credential store and never in the project folder.';
       box.appendChild(p);
       const wrap = document.createElement('div');
       wrap.className = 'hint';
@@ -958,7 +992,9 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       const li = document.createElement('li');
       const when = document.createElement('span');
       when.className = 'when';
-      when.textContent = new Date(v.at).toLocaleString();
+      when.textContent = new Date(v.at).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
       li.appendChild(when);
 
       const diff = document.createElement('button');
@@ -1013,9 +1049,9 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     const box = document.getElementById('versions');
     const open = box.style.display === 'block';
     box.style.display = open ? 'none' : 'block';
+    document.getElementById('historyBtn').setAttribute('aria-expanded', String(!open));
     if (!open) { vscode.postMessage({ type: 'versions' }); }
   });
-
 
   document.getElementById('toggleAll').addEventListener('click', () => {
     allRevealed = !allRevealed;
@@ -1023,7 +1059,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     document.querySelectorAll('#rows input').forEach((inp) => {
       inp.type = allRevealed ? 'text' : 'password';
       const eye = inp.parentElement.parentElement.querySelector('.eye');
-      if (eye) eye.innerHTML = allRevealed ? EYE_OFF : EYE;
+      if (eye) paintEye(eye, !allRevealed, 'value');
     });
   });
 
@@ -1051,7 +1087,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     const secret = scope !== 'keys';
     qInput.type = secret && !qRevealed ? 'password' : 'text';
     qEye.style.display = secret ? 'inline-flex' : 'none';
-    qEye.innerHTML = qInput.type === 'password' ? EYE : EYE_OFF;
+    paintEye(qEye, qInput.type === 'password', 'search text');
   }
 
   qEye.addEventListener('click', () => {
@@ -1060,14 +1096,18 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     qInput.focus();
   });
 
+  const findBtn = document.getElementById('findBtn');
+
   function openFind() {
     findBar.style.display = 'flex';
+    findBtn.setAttribute('aria-expanded', 'true');
     qInput.focus();
     qInput.select();
   }
 
   function closeFind() {
     findBar.style.display = 'none';
+    findBtn.setAttribute('aria-expanded', 'false');
     qInput.value = '';
     query = '';
     qRevealed = false;
@@ -1103,7 +1143,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     });
   });
 
-  document.getElementById('findBtn').addEventListener('click', () => {
+  findBtn.addEventListener('click', () => {
     findBar.style.display === 'flex' ? closeFind() : openFind();
   });
   document.getElementById('findClose').addEventListener('click', closeFind);
@@ -1132,9 +1172,5 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 </script>
 </body>
 </html>`;
-  }
-
-  private nonce(): string {
-    return randomBytes(16).toString("base64");
   }
 }

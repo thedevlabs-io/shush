@@ -3,6 +3,40 @@
 All notable changes to Shush are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **The editor and the history tab follow the VS Code theme more closely.**
+  Secondary text uses the theme's description colour instead of reduced
+  opacity. Buttons, inputs and dropdowns use the theme's hover, focus and
+  border colours. The diff tags (added, removed, changed) are outlined in the
+  git decoration colours instead of filled with fixed white or black text.
+  Pressed toggles get an outline in high-contrast themes.
+  - **Why:** reduced opacity and fixed colours lost contrast in light and
+    high-contrast themes.
+  - Icon buttons (reveal, close) use the toolbar hover style and have
+    accessible labels that say what a click does ("Show value",
+    "Hide value"). Find and History report their open state to screen readers.
+  - The version list uses the same short date format as the history tab.
+  - **Impact:** visual only. Values are masked exactly as before.
+- **Commands are grouped under a Shush category with title-case names**, for
+  example **Shush: Toggle Version History** and
+  **Shush: Delete All Stored Version History**. The command IDs are the same,
+  so keybindings keep working.
+- **Settings descriptions are rewritten** and shown in a fixed order.
+  `shush.history.maxVersions` is now an integer setting, so the Settings editor
+  refuses fractions.
+- **Marketplace listing:** new display name and description, more keywords and
+  a gallery banner. The README is rewritten for new users, with command and
+  setting tables.
+
+### Internal
+
+- Both webviews share one nonce and CSP helper and one set of icons
+  (`src/webview.ts`). The `.shushrc.json` parsing and the "cleared history"
+  message have one copy each.
+
 ## [0.4.0] — 2026-08-25
 
 ### Added

@@ -44,6 +44,8 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
   which is why the function must stay self-contained (no imports, no outside
   references) and why `html()` binds it to a `const` (the minified build renames
   the declaration).
+- **`webview.ts`** — markup both webviews share: the per-render script nonce
+  and the Content Security Policy.
 - **`glob.ts`** — a hand-rolled minimal glob matcher (`**`, `*`, `?` only) and
   `basename`. Shared so built-in and user patterns match identically. No
   external glob dependency.
