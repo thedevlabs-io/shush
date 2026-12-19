@@ -3,7 +3,7 @@
 
 import * as vscode from "vscode";
 import { describe, summarize, type DiffRow } from "./diff";
-import { contentSecurityPolicy, createNonce } from "./webview";
+import { contentSecurityPolicy, createNonce, EYE_ICON, EYE_OFF_ICON } from "./webview";
 
 /** A choice in the Old/New dropdowns. `value` is "none", "current", or a timestamp. */
 export interface VersionOption {
@@ -45,7 +45,7 @@ export class HistoryPanel {
   static show(key: string, content: PanelContent, handlers: PanelHandlers): void {
     const title = content.single
       ? `${content.fileName} @ ${content.afterLabel}`
-      : `${content.fileName} — changes`;
+      : `${content.fileName} (changes)`;
 
     let panel = HistoryPanel.panels.get(key);
     if (panel) {
@@ -105,55 +105,71 @@ export class HistoryPanel {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); margin: 0; }
-  .bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px;
-         padding: 10px 14px; background: var(--vscode-editor-background);
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
+         color: var(--vscode-foreground); margin: 0; }
+  .header { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); }
+  .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+         padding: 8px 14px; background: var(--vscode-editor-background);
          border-bottom: 1px solid var(--vscode-panel-border); }
-  .bar .name { font-weight: 600; }
-  .bar .summary { margin-right: auto; opacity: .75; font-size: 12px; }
-  button { font: inherit; color: var(--vscode-button-secondaryForeground);
-           background: var(--vscode-button-secondaryBackground); border: none;
-           padding: 4px 10px; border-radius: 4px; cursor: pointer; }
-  button:hover { opacity: .9; }
+  .bar .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .summary { margin-right: auto; color: var(--vscode-descriptionForeground); font-size: 12px; }
+  button { font: inherit; line-height: 18px; color: var(--vscode-button-secondaryForeground);
+           background: var(--vscode-button-secondaryBackground);
+           border: 1px solid var(--vscode-button-border, transparent);
+           padding: 2px 10px; border-radius: 2px; cursor: pointer; }
+  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   table { border-collapse: collapse; width: 100%; }
-  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
-       opacity: .6; padding: 8px 14px; border-bottom: 1px solid var(--vscode-panel-border); }
-  td { padding: 6px 14px; border-bottom: 1px solid var(--vscode-panel-border);
-       vertical-align: middle; font-family: var(--vscode-editor-font-family); font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+       color: var(--vscode-descriptionForeground); padding: 8px 14px;
+       border-bottom: 1px solid var(--vscode-panel-border); }
+  td { padding: 4px 14px; border-bottom: 1px solid var(--vscode-panel-border);
+       vertical-align: middle; font-family: var(--vscode-editor-font-family);
+       font-size: var(--vscode-editor-font-size); }
+  tr:hover td { background: var(--vscode-list-hoverBackground); }
   td.key { white-space: nowrap; color: var(--vscode-symbolIcon-variableForeground); }
   td.val { width: 45%; }
   .mask { display: inline-flex; align-items: center; gap: 6px; width: 100%; }
-  .mask code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .none { opacity: .4; font-style: italic; }
-  .tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; text-transform: uppercase;
-         letter-spacing: .04em; }
-  .added   .tag { background: var(--vscode-gitDecoration-addedResourceForeground, #2ea043); color: #fff; }
-  .removed .tag { background: var(--vscode-gitDecoration-deletedResourceForeground, #f85149); color: #fff; }
-  .changed .tag { background: var(--vscode-gitDecoration-modifiedResourceForeground, #d29922); color: #000; }
-  tr.unchanged { opacity: .55; }
-  .eye { background: transparent; color: var(--vscode-foreground); opacity: .65; padding: 2px 4px;
-         display: inline-flex; }
-  .eye:hover { opacity: 1; }
-  .empty { padding: 24px 14px; opacity: .7; }
-  .picker { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px;
+  .mask code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; }
+  .none { color: var(--vscode-descriptionForeground); }
+  .tag { display: inline-block; font-family: var(--vscode-font-family); font-size: 11px; line-height: 16px;
+         padding: 0 6px; border-radius: 2px; border: 1px solid currentColor;
+         text-transform: uppercase; letter-spacing: .04em; }
+  .added   .tag { color: var(--vscode-gitDecoration-addedResourceForeground); }
+  .removed .tag { color: var(--vscode-gitDecoration-deletedResourceForeground); }
+  .changed .tag { color: var(--vscode-gitDecoration-modifiedResourceForeground); }
+  tr.unchanged td, tr.unchanged td.key { color: var(--vscode-descriptionForeground); }
+  .icon { display: inline-flex; align-items: center; justify-content: center; flex: none;
+          width: 22px; height: 22px; padding: 0; border-radius: 5px; border: 1px solid transparent;
+          color: var(--vscode-icon-foreground, var(--vscode-foreground)); background: transparent; }
+  .icon:hover { background: var(--vscode-toolbar-hoverBackground);
+                outline: 1px dashed var(--vscode-toolbar-hoverOutline, transparent); outline-offset: -1px; }
+  .icon svg { width: 14px; height: 14px; }
+  .empty { padding: 24px 14px; color: var(--vscode-descriptionForeground); }
+  .picker { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 12px;
+            background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
             border-bottom: 1px solid var(--vscode-panel-border); flex-wrap: wrap; }
-  .picker label { opacity: .7; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+  .picker label { color: var(--vscode-descriptionForeground); text-transform: uppercase;
+                  letter-spacing: .04em; font-size: 11px; }
   .picker select { font: inherit; color: var(--vscode-dropdown-foreground);
                    background: var(--vscode-dropdown-background);
                    border: 1px solid var(--vscode-dropdown-border, transparent);
-                   border-radius: 4px; padding: 3px 6px; }
-  .picker .arrow { opacity: .6; }
+                   border-radius: 2px; padding: 2px 6px; }
+  .picker select:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .picker .arrow { color: var(--vscode-descriptionForeground); }
   .picker .swap { margin-left: 4px; }
   .picker .restore { margin-left: auto; color: var(--vscode-button-foreground);
                      background: var(--vscode-button-background); }
+  .picker .restore:hover { background: var(--vscode-button-hoverBackground); }
 </style>
 </head>
 <body>
+  <div class="header">
   <div class="bar">
     <span class="name" id="name"></span>
     <span class="summary" id="summary"></span>
     <button id="toggleUnchanged"></button>
-    <button id="revealAll">Reveal all</button>
+    <button id="revealAll" title="Show or hide every value">Reveal all</button>
   </div>
   <div class="picker">
     <label for="before">From</label>
@@ -162,10 +178,11 @@ export class HistoryPanel {
     <label for="after">To</label>
     <select id="after"></select>
     <button class="swap" id="swap" title="Swap the two sides">⇄ Swap</button>
-    <button class="restore" id="restore">Restore the “From” version</button>
+    <button class="restore" id="restore" title="Replace the file with the From version, after a confirmation">Restore the “From” version</button>
+  </div>
   </div>
   <table id="table"></table>
-  <div class="empty" id="empty" style="display:none"></div>
+  <div class="empty" id="empty" role="status" style="display:none"></div>
 <script nonce="${nonce}" type="application/json" id="payload">${data}</script>
 <script nonce="${nonce}">
   const content = JSON.parse(document.getElementById('payload').textContent);
@@ -173,8 +190,15 @@ export class HistoryPanel {
   let revealed = false;
   let showUnchanged = false;
 
-  const EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const EYE_OFF = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const EYE = ${JSON.stringify(EYE_ICON)};
+  const EYE_OFF = ${JSON.stringify(EYE_OFF_ICON)};
+
+  /** Show the icon for the next action: an open eye while the value is masked. */
+  function paintEye(eye, masked) {
+    eye.innerHTML = masked ? EYE : EYE_OFF;
+    eye.title = masked ? 'Show value' : 'Hide value';
+    eye.setAttribute('aria-label', eye.title);
+  }
 
   function dots(n) { return '•'.repeat(Math.min(Math.max(n, 6), 24)); }
 
@@ -185,7 +209,8 @@ export class HistoryPanel {
     if (value === undefined || value === null) {
       const em = document.createElement('span');
       em.className = 'none';
-      em.textContent = '—';
+      em.textContent = '–';
+      em.title = 'Not present in this version';
       td.appendChild(em);
       return td;
     }
@@ -196,13 +221,12 @@ export class HistoryPanel {
     const paint = () => { code.textContent = shown ? value : dots(value.length); };
     paint();
     const eye = document.createElement('button');
-    eye.className = 'eye';
-    eye.title = 'Show / hide this value';
-    eye.innerHTML = shown ? EYE_OFF : EYE;
+    eye.className = 'icon';
+    paintEye(eye, !shown);
     eye.addEventListener('click', () => {
       shown = !shown;
       paint();
-      eye.innerHTML = shown ? EYE_OFF : EYE;
+      paintEye(eye, !shown);
     });
     wrap.appendChild(code);
     wrap.appendChild(eye);

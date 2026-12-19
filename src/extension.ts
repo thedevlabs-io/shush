@@ -120,10 +120,10 @@ async function confirmHistoryOptIn(history: HistoryStore): Promise<void> {
       modal: true,
       detail:
         "Snapshots are stored encrypted in your OS credential store (Keychain on macOS, " +
-        "Credential Manager on Windows, gnome-keyring/KWallet on Linux) — never in the " +
+        "Credential Manager on Windows, gnome-keyring/KWallet on Linux), never in the " +
         "workspace, so they can't be committed. They stay on this machine and are readable " +
         "by anything running as you. On Linux without a keyring, VS Code falls back to a " +
-        "weaker local store.\n\nRun \"Shush: Delete all stored version history\" to purge.",
+        "weaker local store.\n\nRun \"Shush: Delete All Stored Version History\" to purge.",
     },
     "Keep history on",
     "Turn it back off"
