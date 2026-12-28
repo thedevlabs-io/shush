@@ -11,8 +11,8 @@ interface EnvValue {
   end: number;
 }
 
-/** A name with its equals sign, up to where the value starts. */
-const NAME = /^([^\S\r\n]*(?:export[^\S\r\n]+)?[\w.-]+)[^\S\r\n]*=[^\S\r\n]*/gm;
+/** A name with its equals sign, up to where the value starts. Or a whole key without a name, whose last line can read like one. */
+const NAME = /^([^\S\r\n]*(?:export[^\S\r\n]+)?[\w.-]+)[^\S\r\n]*=[^\S\r\n]*|-----BEGIN(?:(?!-----BEGIN)[^])*?-----END.*/gm;
 
 /** From a quote to the same quote at the end of a line. dotenv reads quotes over several lines the same way. */
 const QUOTED = /(["'`])(?:\\\1|(?!\1)[^])*\1[^\S\r\n]*(?:#.*)?$/my;
@@ -37,6 +37,9 @@ function readValues(text: string): EnvValue[] {
   const makeId = idMaker();
   NAME.lastIndex = 0;
   for (let name = NAME.exec(text); name; name = NAME.exec(text)) {
+    if (name[1] === undefined) {
+      continue;
+    }
     const label = name[1].trim();
     const start = NAME.lastIndex;
     const end = endOfValue(text, start);

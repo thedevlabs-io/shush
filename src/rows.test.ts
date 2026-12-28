@@ -34,6 +34,13 @@ test("a key over several lines is one value, and no line of it shows as a name",
   }
 });
 
+test("no line of a key without a name shows as a name", () => {
+  const indented = KEY.replace(/^/gm, "  ");
+  for (const text of [KEY, `A=1\n${KEY}\nB=2`, `A=1\nkey: |\n${indented}\nB=2`, `A=1\n# OLD_KEY=${KEY}\nB=2`]) {
+    assert.deepEqual(labels(text), text === KEY ? [] : ["A", "B"], text);
+  }
+});
+
 test("a stray quote or a cut-off key hides only its own line", () => {
   assert.deepEqual(labels('A="abc\nB=1\nC="x"\nD=it\'s\nE=\'\'\n'), ["A", "B", "C", "D", "E"]);
   assert.deepEqual(labels(`A=-----BEGIN PRIVATE KEY-----\nB=1\nC=${KEY}\nD=1`), ["A", "B", "C", "D"]);
