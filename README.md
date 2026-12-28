@@ -1,7 +1,5 @@
 # Shush
 
-<img src="media/icon.png" width="96" align="right" alt="Shush logo" />
-
 Shush opens secret files (`.env`, Cloudflare `.dev.vars`, JSON configs such as
 `firebase.json`) in a **redacted editor**. Keys stay visible and values are
 masked until you choose to reveal them. If you open a secrets file during a
@@ -170,7 +168,7 @@ the same either way.
 |---|---|
 | Shush: Protect Active File... | Adds a glob for the active file to `.shushrc.json`. |
 | Shush: Open Project Config (.shushrc.json) | Opens the config file and creates it if it does not exist. |
-| Shush: Reopen Active File as Plain Text | Opens the active text file in the normal text editor. |
+| Shush: Reopen Active File as Plain Text | Opens the active file in the normal text editor. |
 | Shush: Toggle Version History | Turns version history on or off. |
 | Shush: Delete All Stored Version History | Deletes every snapshot Shush has stored. |
 
@@ -182,22 +180,11 @@ the same either way.
 | `shush.history.enabled` | `false` | Keep a version history of protected files. User setting only. |
 | `shush.history.maxVersions` | `10` | Versions to keep for each file, from 1 to 50. |
 
-## Contributing
+## Help
 
-Bug reports and pull requests are welcome at
-[github.com/thedevlabs-io/shush](https://github.com/thedevlabs-io/shush/issues).
-
-```bash
-npm install
-npm run build      # bundle to dist/extension.js
-npm run lint
-npm test
-```
-
-Press **F5** in VS Code to start an Extension Development Host.
-`npm run package` builds a `.vsix` that you can install with
-**Extensions: Install from VSIX...**.
+Found a bug, or want something changed? Write to us at
+[thedevlabs.io/contact](https://www.thedevlabs.io/contact/).
 
 ## License
 
-[MIT](LICENSE) © thedevlabs-io
+MIT © thedevlabs-io

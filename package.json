@@ -13,13 +13,9 @@
     "color": "#0e0e10",
     "theme": "dark"
   },
-  "homepage": "https://github.com/thedevlabs-io/shush",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/thedevlabs-io/shush.git"
-  },
+  "homepage": "https://www.thedevlabs.io",
   "bugs": {
-    "url": "https://github.com/thedevlabs-io/shush/issues"
+    "url": "https://www.thedevlabs.io/contact/"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -139,7 +135,7 @@
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
     "test": "npm run compile && esbuild src/*.test.ts --bundle --outdir=dist --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/*.test.cjs",
-    "package": "vsce package"
+    "package": "vsce package --allow-missing-repository"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
