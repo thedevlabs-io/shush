@@ -34,8 +34,11 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
   outlive the data behind it.
 - **`diff.ts`** — pure key-level comparison (`added`/`removed`/`changed`/
   `unchanged`), keyed by env name or JSON path.
-- **`jsonFile.ts`** — a JSON file as rows, and each edit or addition as a change
-  of only the characters it concerns. Pure and unit-tested.
+- **`rows.ts`** — the rows of a file in either format, and the change an edited
+  row makes. Every edit passes `changeFor`, which checks it against what the
+  person saw. Pure and unit-tested, like the two files it uses:
+- **`envFile.ts`**, **`jsonFile.ts`** — an env or JSON file as rows, and each edit
+  or addition as a change of only the characters it concerns.
 - **`model.ts`** — pure helpers (the row type, env key validation, value
   sanitising, snapshot id/pruning) with no `vscode` import, so `npm test` can
   bundle and run them under `node:test`.
@@ -69,19 +72,25 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
 text via `shush.openAsText`, so the swap logic leaves them alone. `inFlight`
 guards against re-entrant swaps.
 
-### Editor parsing model (`redactedEditor.ts`)
+### Editor parsing model (`rows.ts`)
 
 - **Format detection** by `languageId` / `.json` extension, else treated as env.
-- **env:** line-based. Each `KEY=VALUE` line becomes a row with id `L<lineNumber>`;
-  comments/blank lines skipped. Edits rewrite only that one line, preserving the
-  original key text and separator whitespace.
+- **An edit names its row by id and says what the row showed** (`shown`). When the
+  file changes on disk, the webview draws its rows again and commits the field that
+  is being typed in, so an edit can arrive for a file that moved on. An edit is
+  refused, with a message, when its row now shows something else.
+- **A value with several lines is not editable**: an `<input>` drops line breaks.
+- **env** (`envFile.ts`): an id is the name plus its place among equal names. A
+  value in quotes ends at its closing quote, as in dotenv, and a pasted PEM block
+  at its `-----END` line. **Never read an env file line by line**: the last line of
+  a key looks like `NAME=` and would show as a name.
 - **JSON** (`jsonFile.ts`): read into nodes with their offsets in the text.
   Containers become header rows. A value's id is its path as JSON plus its place
   among equal paths, so a key can hold a dot. An edit keeps the type of the value
   (number/boolean/null) when the typed text allows it. **Never write parsed JSON
   back:** `JSON.stringify` rounds long numbers. `JSON.rawJSON` would not, but the
   server of VS Code 1.85, the oldest version we support, runs on Node 18, which
-  does not have it. Unparseable JSON is masked as one `__raw__` block and is
+  does not have it. Unparseable JSON is masked as one block without an id and is
   **not editable**.
 
 Find (`Cmd/Ctrl+F`) filters entirely inside the webview — the rows are already

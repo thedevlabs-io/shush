@@ -19,7 +19,8 @@ DATABASE_URL   ••••••••••••••   👁
 - **Reveal one value or all of them.** Use the eye button on a row, or
   **Reveal all** in the toolbar.
 - **Edit in place.** Change a value in its masked field and Shush writes it
-  back to the file.
+  back to the file. A value with several lines, such as a private key, is one
+  masked row. To change it, open the file as text.
 - **Add values safely.** **+ Add value** asks for the value in a password
   prompt, so a new secret is never on screen.
 - **Find by name or by value.** `Cmd+F` / `Ctrl+F` filters the rows. Matches
