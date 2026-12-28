@@ -5,6 +5,22 @@ All notable changes to Shush are documented here. This project follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An edit in a JSON file changes only that value.** Before, Shush read the
+  file and wrote all of it again.
+  - **Why:** a long number anywhere in the file came out rounded
+    (`1234567890123456789` became `1234567890123456800`), `1.0` became `1`, and
+    the last line break was lost.
+  - **Impact:** the rest of the file, its formatting included, stays as it is.
+    The same is true for **+ Add value**. Long numbers show exactly as they are
+    in the file.
+- **A JSON key with a dot in its name can be edited.** Before, an edit of
+  `"smtp.password"` changed `password` inside `smtp` instead, or was lost
+  without a word when there was no `smtp`.
+  - **Impact:** the history tab writes such a key as `["smtp.password"]`, so
+    the two are told apart there too.
+
 ### Changed
 
 - **The editor and the history tab follow the VS Code theme more closely.**
