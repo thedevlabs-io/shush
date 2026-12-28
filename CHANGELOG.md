@@ -5,6 +5,8 @@ All notable changes to Shush are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Fixed
 
 - **An edit in a JSON file changes only that value.** Before, Shush read the

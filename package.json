@@ -2,7 +2,7 @@
   "name": "shush",
   "displayName": "Shush: Redacted .env Editor",
   "description": "Open .env, .dev.vars and JSON config files with every value masked, so secrets stay hidden during calls, demos and screen shares.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
