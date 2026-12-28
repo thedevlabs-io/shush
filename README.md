@@ -19,7 +19,8 @@ DATABASE_URL   ••••••••••••••   👁
 - **Reveal one value or all of them.** Use the eye button on a row, or
   **Reveal all** in the toolbar.
 - **Edit in place.** Change a value in its masked field and Shush writes it
-  back to the file.
+  back to the file. A value with several lines, such as a private key, is one
+  masked row. To change it, open the file as text.
 - **Add values safely.** **+ Add value** asks for the value in a password
   prompt, so a new secret is never on screen.
 - **Find by name or by value.** `Cmd+F` / `Ctrl+F` filters the rows. Matches
@@ -66,7 +67,9 @@ protection:
 }
 ```
 
-Shush reads this file on startup and watches it for changes.
+Shush reads this file on startup and watches it for changes. If the file has a
+mistake, Shush says so, keeps the patterns it read before and does not write to
+the file.
 
 > **Note:** VS Code cannot add file associations at runtime. Files that match
 > your own patterns open in the text editor first and Shush then swaps them into

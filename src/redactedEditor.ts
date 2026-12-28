@@ -3,16 +3,10 @@
 
 import * as vscode from "vscode";
 import { HistoryStore } from "./history";
-import { addToJson, editJson, jsonParents, jsonRows, type JsonParent } from "./jsonFile";
-import {
-  envKeyName,
-  isValidEnvKey,
-  sanitizeEnvValue,
-  type Row,
-  type SnapshotMeta,
-  type TextChange,
-} from "./model";
-import { diffEntries, type DiffRow, type Entry } from "./diff";
+import { addToJson, jsonParents, type JsonParent } from "./jsonFile";
+import { envKeyName, isValidEnvKey, sanitizeEnvValue, type SnapshotMeta, type TextChange } from "./model";
+import { changeFor, parseText, toEntries, type Format, type Parsed, type ValueEdit } from "./rows";
+import { diffEntries, type DiffRow } from "./diff";
 import { HistoryPanel } from "./historyPanel";
 import { filterRows } from "./search";
 import { basename } from "./glob";
@@ -24,15 +18,6 @@ import {
   EYE_OFF_ICON,
 } from "./webview";
 
-type Format = "env" | "json";
-
-interface Parsed {
-  format: Format;
-  rows: Row[];
-  /** Set when a JSON file could not be parsed; contents are shown as one masked block. */
-  note?: string;
-}
-
 function detectFormat(document: vscode.TextDocument): Format {
   if (document.languageId === "json" || document.languageId === "jsonc") {
     return "json";
@@ -43,64 +28,10 @@ function detectFormat(document: vscode.TextDocument): Format {
   return "env";
 }
 
-// ---- env parsing ---------------------------------------------------------
-
-interface EnvLine {
-  line: number;
-  key: string;
-  sep: string;
-  value: string;
-}
-
-function parseEnvLine(text: string, line: number): EnvLine | null {
-  if (/^\s*(#.*)?$/.test(text)) {
-    return null; // blank or comment
-  }
-  const m = /^(\s*(?:export\s+)?[\w.-]+)(\s*=\s*)(.*)$/.exec(text);
-  if (!m) {
-    return null;
-  }
-  return { line, key: m[1], sep: m[2], value: m[3] };
-}
-
 function fullRange(document: vscode.TextDocument): vscode.Range {
   return new vscode.Range(
     document.positionAt(0),
     document.positionAt(document.getText().length)
-  );
-}
-
-/**
- * Parse raw file text into display rows. Takes text rather than a document so
- * history snapshots render through exactly the same masking path as the file.
- */
-function parseText(text: string, format: Format): Parsed {
-  if (format === "json") {
-    const rows = jsonRows(text);
-    if (!rows) {
-      return {
-        format,
-        rows: [{ depth: 0, label: "(entire file)", id: "__raw__", value: text }],
-        note: "This JSON couldn't be parsed, so the whole file is masked.",
-      };
-    }
-    return { format, rows };
-  }
-  const rows: Row[] = [];
-  text.split(/\r?\n/).forEach((line, i) => {
-    const parsed = parseEnvLine(line, i);
-    if (parsed) {
-      const label = parsed.key.trim();
-      rows.push({ depth: 0, label, id: `L${parsed.line}`, name: envKeyName(label), value: parsed.value });
-    }
-  });
-  return { format, rows };
-}
-
-/** The named values of parsed rows, for the history tab. A JSON file that isn't valid has none. */
-function toEntries(rows: Row[]): Entry[] {
-  return rows.flatMap(({ name, value }) =>
-    name === undefined || value === undefined ? [] : [{ key: name, value }]
   );
 }
 
@@ -119,6 +50,7 @@ async function applyChange(document: vscode.TextDocument, change: TextChange): P
 interface WebviewMessage {
   type: string;
   id?: unknown;
+  shown?: unknown;
   value?: unknown;
   at?: unknown;
 }
@@ -226,7 +158,10 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         post();
         await postVersions();
       } else if (msg.type === "edit") {
-        await this.applyEdit(document, String(msg.id), String(msg.value));
+        const { id, shown, value: typed } = msg;
+        if (!(await this.applyEdit(document, { id: String(id), shown: String(shown), typed: String(typed) }))) {
+          post(); // the field still holds what was typed
+        }
       } else if (msg.type === "openText") {
         await vscode.commands.executeCommand("shush.openAsText", document.uri);
       } else if (msg.type === "add") {
@@ -471,36 +406,17 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     await this.openHistoryTab(document, String(at), "current");
   }
 
-  private async applyEdit(
-    document: vscode.TextDocument,
-    id: string,
-    value: string
-  ): Promise<void> {
-    if (id === "__raw__") {
-      return; // unparseable file — editing disabled
+  /** False when the edit was refused. */
+  private async applyEdit(document: vscode.TextDocument, edit: ValueEdit): Promise<boolean> {
+    const change = changeFor(document.getText(), detectFormat(document), edit);
+    if (!change) {
+      void vscode.window.showWarningMessage(
+        "Shush: the file changed while you typed, so that value was not saved. Type it again."
+      );
+      return false;
     }
-    if (detectFormat(document) === "json") {
-      const change = editJson(document.getText(), { id, typed: value });
-      if (change) {
-        await applyChange(document, change);
-      }
-      return;
-    }
-    const line = Number(id.slice(1));
-    if (!(line >= 0 && line < document.lineCount)) {
-      return;
-    }
-    const parsed = parseEnvLine(document.lineAt(line).text, line);
-    if (!parsed) {
-      return;
-    }
-    const newText = `${parsed.key}${parsed.sep}${sanitizeEnvValue(value)}`;
-    if (newText === document.lineAt(line).text) {
-      return;
-    }
-    const edit = new vscode.WorkspaceEdit();
-    edit.replace(document.uri, document.lineAt(line).range, newText);
-    await vscode.workspace.applyEdit(edit);
+    await applyChange(document, change);
+    return true;
   }
 
   private html(): string {
@@ -548,6 +464,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
   tr.container td { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
                     font-weight: 600; color: var(--vscode-descriptionForeground); padding-top: 8px; }
   .twisty { margin-right: 4px; }
+  .locked { padding-top: 2px; font-size: 12px; color: var(--vscode-descriptionForeground); }
   input { width: 100%; box-sizing: border-box; font-family: var(--vscode-editor-font-family);
           font-size: var(--vscode-editor-font-size); line-height: 18px;
           color: var(--vscode-input-foreground); background: var(--vscode-input-background);
@@ -725,11 +642,19 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       input.spellcheck = false;
       input.autocomplete = 'off';
       input.setAttribute('aria-label', 'Value of ' + r.label);
-      input.dataset.id = r.id;
       input.addEventListener('change', () => {
-        vscode.postMessage({ type: 'edit', id: r.id, value: input.value });
+        vscode.postMessage({ type: 'edit', id: r.id, shown: r.value, value: input.value });
+        r.value = input.value;
       });
       vd.appendChild(input);
+      // An input drops line breaks, so an edit of a value with several lines would destroy it.
+      if (!r.id || /[\\r\\n]/.test(r.value)) {
+        input.readOnly = true;
+        const hint = document.createElement('div');
+        hint.className = 'locked';
+        hint.textContent = 'Open the file as text to change this value.';
+        vd.appendChild(hint);
+      }
       tr.appendChild(vd);
 
       const ed = document.createElement('td');

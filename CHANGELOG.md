@@ -20,6 +20,25 @@ All notable changes to Shush are documented here. This project follows
   without a word when there was no `smtp`.
   - **Impact:** the history tab writes such a key as `["smtp.password"]`, so
     the two are told apart there too.
+- **A private key over several lines is one masked row.** Shush read such a
+  file line by line.
+  - **Why:** the last line of a key often looks like `NAME=`, so a part of the
+    key was on screen as the name of a variable. An edit of the key changed its
+    first line and left the others in the file.
+  - **Impact:** a value in quotes ends at its closing quote, as in dotenv. A key
+    or certificate pasted without quotes ends at its `-----END` line. A value
+    with several lines can be revealed, but not edited in its field, in JSON
+    files too: the field holds one line and would drop the line breaks.
+- **A typed value can't land on another key.** When another program changed the
+  file while you typed, Shush wrote the value to the line it had before.
+  - **Impact:** an edit goes to its key, also when the lines moved. When the
+    value of that key changed or is gone, Shush says so and saves nothing.
+- **A mistake in `.shushrc.json` no longer takes the protection away.** One
+  comma too many was enough: Shush ignored the file without a word, and
+  **Protect Active File** then wrote a new one over it.
+  - **Impact:** Shush reports the mistake and keeps the patterns it read before.
+    Protect Active File adds nothing until the file is fixed, and it keeps other
+    keys in the file.
 
 ### Changed
 
