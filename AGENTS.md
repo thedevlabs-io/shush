@@ -1,4 +1,4 @@
-# CLAUDE.md
+# Agent notes
 
 ## What this is
 
@@ -9,11 +9,13 @@ secrets never render on screen during calls or screen shares.
 
 ## Architecture
 
-Three source files, all in `src/`, bundled by esbuild into a single CJS file.
+All source files are in `src/`, bundled by esbuild into a single CJS file.
 
 - **`extension.ts`** — activation and the pattern-matching orchestration layer.
-  Registers the custom editor and three commands (`shush.protectActiveFile`,
-  `shush.openConfig`, `shush.openAsText`). Owns the tab-swap logic.
+  Registers the custom editor and five commands (`shush.protectActiveFile`,
+  `shush.openConfig`, `shush.openAsText`, `shush.toggleHistory`,
+  `shush.clearHistory`). Owns the tab-swap logic. While the redacted editor is
+  open there is no `activeTextEditor`: ask `activeFile()` for the file.
 - **`config.ts`** — `ConfigStore`: merges `shush.patterns` from settings with the
   `patterns` of each workspace folder's `.shushrc.json`. A mistake in that file is
   reported, and **it must never empty the patterns or be written over**: both
@@ -51,11 +53,10 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
   which is why the function must stay self-contained (no imports, no outside
   references) and why `html()` binds it to a `const` (the minified build renames
   the declaration).
-- **`webview.ts`** — markup both webviews share: the per-render script nonce
-  and the Content Security Policy.
-- **`glob.ts`** — a hand-rolled minimal glob matcher (`**`, `*`, `?` only) and
-  `basename`. Shared so built-in and user patterns match identically. No
-  external glob dependency.
+- **`webview.ts`** — what both webviews share: the per-render script nonce, the
+  Content Security Policy and the icons.
+- **`glob.ts`** — a hand-rolled minimal glob matcher (`**`, `*`, `?` only) for the
+  user patterns, and `basename`. No external glob dependency.
 
 ### Two protection mechanisms — this is the key design distinction
 
@@ -105,21 +106,37 @@ prompt can be `password: true`. Env values are run through `sanitizeEnvValue` on
 both edit and add — a raw newline would otherwise inject extra variables.
 
 The webview communicates over `postMessage`: `ready`/`edit`/`openText`/`add`/
-`versions`/`showVersion`/`restoreVersion`/`clearHistory` from the webview,
-`load` (rows), `versions` (timestamps only, never content) and `versionRows`
-from the extension. Historical versions render through the same masking path as
-the live file — never as plaintext or a diff. A strict CSP with a per-render nonce
-guards the inline script.
+`toggleHistory`/`versions`/`diffVersion`/`restoreVersion`/`clearHistory` from the
+webview, `load` (rows) and `versions` (timestamps only, never content) from the
+extension. The history tab gets its rows in its HTML and sends `select` and
+`restore`. Stored versions go through the same parser as the live file, and their
+values are masked like the live ones. A strict CSP with a per-render nonce guards
+both inline scripts.
+
+## Build and test
+
+```bash
+npm install
+npm run build      # bundle to dist/extension.js
+npm run lint
+npm test
+npm run package    # a .vsix, after lint, tests and build
+```
+
+**F5** in VS Code starts an Extension Development Host.
 
 ## Conventions specific to this repo
 
+- `README.md` is the Marketplace page, and this repo is private. Link only to
+  public pages. `vsce` stops at a relative link or picture, because the manifest
+  names no `repository`.
 - Source files start with a 2-line `ABOUTME:` comment.
 - No runtime dependencies — only dev tooling (esbuild, typescript, types). Keep
   it that way; the glob matcher is deliberately in-house to avoid a dependency.
 - `dist/extension.js` is the shipped artifact (referenced by `main`); rebuild
   before packaging (`vscode:prepublish` handles this).
 - When changing built-in file coverage, update **both** the `customEditors`
-  selector in `package.json` and the README's "Built-in patterns" list.
+  selector in `package.json` and the README's "Protected files" list.
 
 ## User Preference
 - never commit to main — always build first (`npm run build`), verify the extension works,

@@ -33,6 +33,13 @@ All notable changes to Shush are documented here. This project follows
   file while you typed, Shush wrote the value to the line it had before.
   - **Impact:** an edit goes to its key, also when the lines moved. When the
     value of that key changed or is gone, Shush says so and saves nothing.
+- **Reopen Active File as Plain Text works from the Command Palette.** While the
+  redacted editor was open, the command did nothing.
+  - **Impact:** it opens the file of the active tab as text. With no file open,
+    it says so.
+- **The links for help lead somewhere.** The Marketplace page sent people to a
+  private repository, and its logo was missing for the same reason.
+  - **Impact:** the links go to thedevlabs.io, and bugs to its contact page.
 - **A mistake in `.shushrc.json` no longer takes the protection away.** One
   comma too many was enough: Shush ignored the file without a word, and
   **Protect Active File** then wrote a new one over it.
