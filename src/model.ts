@@ -1,7 +1,39 @@
-// ABOUTME: Pure, dependency-free helpers shared by the editor and the history store —
+// ABOUTME: Pure, dependency-free helpers shared by the editor and the history store: the row type,
 // ABOUTME: key validation, value sanitising, snapshot ids and pruning. No vscode import, so unit-testable.
 
 import { createHash } from "node:crypto";
+
+/** A row shown in the webview: a value, or the header of an object or array. */
+export interface Row {
+  /** Nesting depth, used to indent the tree. */
+  depth: number;
+  /** The label shown for this row (own key/index, not the full path). */
+  label: string;
+  /** True for object/array headers that group the rows beneath them. */
+  container?: boolean;
+  /** Routes an edit back to its value. Only on values. */
+  id?: string;
+  /** What the history tab calls the value: its key, or its full path in JSON. */
+  name?: string;
+  value?: string;
+}
+
+/** Replace the characters from `start` to `end` with `text`. */
+export interface TextChange {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** Ids made of a name and its place among equal names, so an id still fits after other lines moved. */
+export function idMaker(): (name: string) => string {
+  const seen = new Map<string, number>();
+  return (name) => {
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    return `${count}:${name}`;
+  };
+}
 
 /** Snapshot metadata sent to the webview — never carries the secret content. */
 export interface SnapshotMeta {
@@ -37,14 +69,6 @@ export function sanitizeEnvValue(value: string): string {
 /** Strip the optional `export ` prefix so `export API_KEY` and `API_KEY` compare equal. */
 export function envKeyName(label: string): string {
   return label.replace(/^export\s+/, "").trim();
-}
-
-/**
- * Path segments that don't reach a real own-property. Assigning through them is
- * silently dropped by the engine, so an edit would vanish with no feedback.
- */
-export function isUnsafeJsonSegment(segment: string | number): boolean {
-  return segment === "__proto__" || segment === "constructor" || segment === "prototype";
 }
 
 /** Stable, non-reversible id for a file's history bucket in SecretStorage. */

@@ -3,12 +3,14 @@
 
 import * as vscode from "vscode";
 import { HistoryStore } from "./history";
+import { addToJson, editJson, jsonParents, jsonRows, type JsonParent } from "./jsonFile";
 import {
   envKeyName,
-  isUnsafeJsonSegment,
   isValidEnvKey,
   sanitizeEnvValue,
+  type Row,
   type SnapshotMeta,
+  type TextChange,
 } from "./model";
 import { diffEntries, type DiffRow, type Entry } from "./diff";
 import { HistoryPanel } from "./historyPanel";
@@ -23,57 +25,6 @@ import {
 } from "./webview";
 
 type Format = "env" | "json";
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonContainer = JsonValue[] | { [key: string]: JsonValue };
-
-function isContainer(value: JsonValue): value is JsonContainer {
-  return value !== null && typeof value === "object";
-}
-
-function childAt(node: JsonContainer, token: string | number): JsonValue | undefined {
-  return Array.isArray(node)
-    ? node[Number(token)]
-    : (node as Record<string, JsonValue>)[String(token)];
-}
-
-function setChild(node: JsonContainer, token: string | number, value: JsonValue): void {
-  if (Array.isArray(node)) {
-    node[Number(token)] = value;
-  } else {
-    (node as Record<string, JsonValue>)[String(token)] = value;
-  }
-}
-
-/** Parse a document's JSON, or undefined when it isn't valid. */
-function parseJson(text: string): JsonValue | undefined {
-  try {
-    return JSON.parse(text) as JsonValue;
-  } catch {
-    return undefined;
-  }
-}
-
-function leafText(value: JsonValue): string {
-  if (value === null) {
-    return "null";
-  }
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
-/** A row shown in the webview — either a leaf value or a container header. */
-interface Row {
-  /** Nesting depth, used to indent the tree. */
-  depth: number;
-  /** The label shown for this row (own key/index, not the full path). */
-  label: string;
-  /** True for object/array headers that group the rows beneath them. */
-  container?: boolean;
-  /** Stable id used to route edits back: "L<line>" for env, a JSON path for json. */
-  id?: string;
-  /** Present on leaf rows only. */
-  value?: string;
-}
 
 interface Parsed {
   format: Format;
@@ -112,92 +63,11 @@ function parseEnvLine(text: string, line: number): EnvLine | null {
   return { line, key: m[1], sep: m[2], value: m[3] };
 }
 
-// ---- json parsing --------------------------------------------------------
-
-/**
- * Walk a JSON value into an indented row tree. Containers become header rows;
- * leaves keep the full dotted/bracketed `id` (for edit routing) but display only
- * their own key/index at the right depth. `label === null` marks the root, which
- * emits no header of its own.
- */
-function buildRows(
-  value: JsonValue,
-  label: string | null,
-  depth: number,
-  id: string,
-  out: Row[]
-): void {
-  if (isContainer(value)) {
-    if (label !== null) {
-      out.push({ depth, label, container: true });
-    }
-    const childDepth = label === null ? depth : depth + 1;
-    if (Array.isArray(value)) {
-      value.forEach((v, i) =>
-        buildRows(v, `[${i}]`, childDepth, id ? `${id}[${i}]` : `[${i}]`, out)
-      );
-    } else {
-      for (const [k, v] of Object.entries(value)) {
-        buildRows(v, k, childDepth, id ? `${id}.${k}` : k, out);
-      }
-    }
-    return;
-  }
-  out.push({
-    depth,
-    label: label ?? "",
-    id,
-    value: leafText(value),
-  });
-}
-
-/** Tokenize a flattened path ("a.b[0].c") into keys/indices. */
-function pathTokens(path: string): (string | number)[] {
-  const tokens: (string | number)[] = [];
-  for (const part of path.split(".")) {
-    const m = /^([^[\]]*)((\[\d+\])*)$/.exec(part);
-    if (!m) {
-      tokens.push(part);
-      continue;
-    }
-    if (m[1]) {
-      tokens.push(m[1]);
-    }
-    const idx = m[2].match(/\d+/g);
-    if (idx) {
-      idx.forEach((n) => tokens.push(Number(n)));
-    }
-  }
-  return tokens;
-}
-
-/** Coerce a user-entered string back to the type of the value it replaces. */
-function coerce(previous: JsonValue | undefined, next: string): JsonValue {
-  if (typeof previous === "number" && next.trim() !== "" && !isNaN(Number(next))) {
-    return Number(next);
-  }
-  if (typeof previous === "boolean" && (next === "true" || next === "false")) {
-    return next === "true";
-  }
-  if (previous === null && next === "null") {
-    return null;
-  }
-  return next;
-}
-
 function fullRange(document: vscode.TextDocument): vscode.Range {
   return new vscode.Range(
     document.positionAt(0),
     document.positionAt(document.getText().length)
   );
-}
-
-function detectIndent(text: string): number | string {
-  const m = /^(\t+|[ ]+)\S/m.exec(text);
-  if (m) {
-    return m[1][0] === "\t" ? "\t" : m[1].length;
-  }
-  return 2;
 }
 
 /**
@@ -206,45 +76,43 @@ function detectIndent(text: string): number | string {
  */
 function parseText(text: string, format: Format): Parsed {
   if (format === "json") {
-    const root = parseJson(text);
-    if (root === undefined) {
+    const rows = jsonRows(text);
+    if (!rows) {
       return {
         format,
         rows: [{ depth: 0, label: "(entire file)", id: "__raw__", value: text }],
         note: "This JSON couldn't be parsed, so the whole file is masked.",
       };
     }
-    const rows: Row[] = [];
-    buildRows(root, null, 0, "", rows);
     return { format, rows };
   }
   const rows: Row[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const parsed = parseEnvLine(line, i);
     if (parsed) {
-      rows.push({ depth: 0, label: parsed.key.trim(), id: `L${parsed.line}`, value: parsed.value });
+      const label = parsed.key.trim();
+      rows.push({ depth: 0, label, id: `L${parsed.line}`, name: envKeyName(label), value: parsed.value });
     }
   });
   return { format, rows };
 }
 
-/**
- * Flatten parsed rows into comparable key/value pairs. Env keys drop any
- * `export ` prefix; JSON leaves are keyed by their full path so a value that
- * moves between branches reads as a removal plus an addition, not a silent edit.
- */
-function toEntries(rows: Row[], format: Format): Entry[] {
-  const entries: Entry[] = [];
-  for (const row of rows) {
-    if (row.container || row.value === undefined || row.id === "__raw__") {
-      continue;
-    }
-    entries.push({
-      key: format === "env" ? envKeyName(row.label) : row.id ?? row.label,
-      value: row.value,
-    });
+/** The named values of parsed rows, for the history tab. A JSON file that isn't valid has none. */
+function toEntries(rows: Row[]): Entry[] {
+  return rows.flatMap(({ name, value }) =>
+    name === undefined || value === undefined ? [] : [{ key: name, value }]
+  );
+}
+
+/** Change only the characters it concerns, so the rest of the file stays as it is. */
+async function applyChange(document: vscode.TextDocument, change: TextChange): Promise<void> {
+  const range = new vscode.Range(document.positionAt(change.start), document.positionAt(change.end));
+  if (document.getText(range) === change.text) {
+    return;
   }
-  return entries;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, range, change.text);
+  await vscode.workspace.applyEdit(edit);
 }
 
 /** Messages the webview sends. Values are read defensively — this crosses a boundary. */
@@ -418,29 +286,26 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
    */
   private async addValue(document: vscode.TextDocument): Promise<void> {
     const format = detectFormat(document);
-    let parentPath = "";
+    let parent: JsonParent | undefined;
     /** Names already present at the insertion point — adding over one would destroy a secret. */
     let taken: Set<string>;
-    let intoArray = false;
 
     if (format === "json") {
-      const target = await this.pickJsonParent(document);
-      if (target === undefined) {
+      parent = await this.pickJsonParent(document);
+      if (parent === undefined) {
         return;
       }
-      parentPath = target.path;
-      intoArray = target.isArray;
-      taken = new Set(target.keys);
+      taken = new Set(parent.keys);
     } else {
       taken = new Set(this.parse(document).rows.map((r) => envKeyName(r.label)));
     }
 
     // An array has no key to ask for — the new value is appended.
     let key = "";
-    if (!intoArray) {
+    if (!parent?.isArray) {
       const input = await vscode.window.showInputBox({
         title: "Shush: add a value",
-        prompt: format === "env" ? "Variable name" : `Key to add under ${parentPath || "the root"}`,
+        prompt: parent ? `Key to add under ${parent.name || "the root"}` : "Variable name",
         validateInput: (raw) => {
           const k = raw.trim();
           if (!k) {
@@ -451,9 +316,6 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
           }
           if (taken.has(k)) {
             return `"${k}" already exists here. Edit it instead of overwriting it.`;
-          }
-          if (format === "json" && isUnsafeJsonSegment(k)) {
-            return `"${k}" can't be used as a key.`;
           }
           return null;
         },
@@ -466,8 +328,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 
     const value = await vscode.window.showInputBox({
       title: "Shush: add a value",
-      prompt: intoArray
-        ? `New item in ${parentPath} (hidden while you type)`
+      prompt: parent?.isArray
+        ? `New item in ${parent.name} (hidden while you type)`
         : `Value for ${key} (hidden while you type)`,
       password: true,
     });
@@ -475,96 +337,44 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       return;
     }
 
-    const edit = new vscode.WorkspaceEdit();
-    if (format === "json") {
-      const next = this.insertJsonKey(document, parentPath, key, value);
-      if (next === undefined) {
+    const text = document.getText();
+    if (parent) {
+      const change = addToJson(text, { parentId: parent.id, key, value });
+      if (!change) {
         void vscode.window.showErrorMessage("Shush: couldn't add that key.");
         return;
       }
-      edit.replace(document.uri, fullRange(document), next);
-    } else {
-      const text = document.getText();
-      const needsNewline = text.length > 0 && !text.endsWith("\n");
-      const line = `${needsNewline ? "\n" : ""}${key}=${sanitizeEnvValue(value)}\n`;
-      edit.insert(document.uri, document.positionAt(text.length), line);
+      await applyChange(document, change);
+      return;
     }
-    await vscode.workspace.applyEdit(edit);
+    const needsNewline = text.length > 0 && !text.endsWith("\n");
+    const line = `${needsNewline ? "\n" : ""}${key}=${sanitizeEnvValue(value)}\n`;
+    await applyChange(document, { start: text.length, end: text.length, text: line });
   }
 
   /** Offer every object/array in the document as an insertion point. */
-  private async pickJsonParent(
-    document: vscode.TextDocument
-  ): Promise<{ path: string; isArray: boolean; keys: string[] } | undefined> {
-    const root = parseJson(document.getText());
-    if (root === undefined) {
+  private async pickJsonParent(document: vscode.TextDocument): Promise<JsonParent | undefined> {
+    const parents = jsonParents(document.getText());
+    if (!parents) {
       void vscode.window.showErrorMessage("Shush: this JSON can't be parsed, so it isn't editable.");
       return undefined;
     }
-    type Container = { path: string; isArray: boolean; keys: string[] };
-    const containers: Container[] = [];
-    const walk = (value: JsonValue, path: string): void => {
-      if (!isContainer(value)) {
-        return;
-      }
-      const isArray = Array.isArray(value);
-      containers.push({ path, isArray, keys: isArray ? [] : Object.keys(value) });
-      if (Array.isArray(value)) {
-        value.forEach((v, i) => walk(v, `${path}[${i}]`));
-      } else {
-        for (const [k, v] of Object.entries(value)) {
-          walk(v, path ? `${path}.${k}` : k);
-        }
-      }
-    };
-    walk(root, "");
-    if (containers.length === 0) {
+    if (parents.length === 0) {
       void vscode.window.showErrorMessage("Shush: this file has no object to add a key to.");
       return undefined;
     }
-    if (containers.length === 1) {
-      return containers[0];
+    if (parents.length === 1) {
+      return parents[0];
     }
     const picked = await vscode.window.showQuickPick(
-      containers.map((c) => ({
-        label: c.path || "(root)",
-        description: c.isArray ? "array, appends an item" : undefined,
-        container: c,
+      parents.map((parent) => ({
+        label: parent.name || "(root)",
+        description: parent.isArray ? "array, appends an item" : undefined,
+        parent,
       })),
       { title: "Shush: where should the new value go?" }
     );
-    return picked?.container;
-  }
-
-  /** Serialize the document with `key` added under `parentPath`, or undefined on failure. */
-  private insertJsonKey(
-    document: vscode.TextDocument,
-    parentPath: string,
-    key: string,
-    value: string
-  ): string | undefined {
-    const text = document.getText();
-    const root = parseJson(text);
-    if (root === undefined || !isContainer(root)) {
-      return undefined;
-    }
-    let node: JsonContainer = root;
-    for (const token of parentPath ? pathTokens(parentPath) : []) {
-      if (isUnsafeJsonSegment(token)) {
-        return undefined;
-      }
-      const next = childAt(node, token);
-      if (next === undefined || !isContainer(next)) {
-        return undefined;
-      }
-      node = next;
-    }
-    if (Array.isArray(node)) {
-      node.push(value);
-    } else {
-      node[key] = value;
-    }
-    return JSON.stringify(root, null, detectIndent(text));
+    return picked?.parent;
   }
 
   /**
@@ -592,7 +402,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       void vscode.window.showWarningMessage("Shush: that version is no longer stored.");
       return;
     }
-    const newer = toEntries(parseText(newerText, format).rows, format);
+    const newer = toEntries(parseText(newerText, format).rows);
 
     let rows: DiffRow[];
     let beforeLabel = "";
@@ -606,7 +416,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         return;
       }
       beforeLabel = label(before);
-      rows = diffEntries(toEntries(parseText(olderText, format).rows, format), newer);
+      rows = diffEntries(toEntries(parseText(olderText, format).rows), newer);
     }
 
     HistoryPanel.show(
@@ -669,50 +479,27 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     if (id === "__raw__") {
       return; // unparseable file — editing disabled
     }
-    const format = detectFormat(document);
-    const edit = new vscode.WorkspaceEdit();
-
-    if (format === "json") {
-      const root = parseJson(document.getText());
-      if (root === undefined || !isContainer(root)) {
-        return;
+    if (detectFormat(document) === "json") {
+      const change = editJson(document.getText(), { id, typed: value });
+      if (change) {
+        await applyChange(document, change);
       }
-      const tokens = pathTokens(id);
-      if (tokens.some(isUnsafeJsonSegment)) {
-        return; // would be silently dropped by the engine — refuse rather than lose the edit
-      }
-      let node: JsonContainer = root;
-      for (let i = 0; i < tokens.length - 1; i++) {
-        const next = childAt(node, tokens[i]);
-        if (next === undefined || !isContainer(next)) {
-          return;
-        }
-        node = next;
-      }
-      const leaf = tokens[tokens.length - 1];
-      setChild(node, leaf, coerce(childAt(node, leaf), value));
-      const indent = detectIndent(document.getText());
-      const serialized = JSON.stringify(root, null, indent);
-      if (serialized === document.getText()) {
-        return;
-      }
-      edit.replace(document.uri, fullRange(document), serialized);
-    } else {
-      const line = Number(id.slice(1));
-      if (!(line >= 0 && line < document.lineCount)) {
-        return;
-      }
-      const parsed = parseEnvLine(document.lineAt(line).text, line);
-      if (!parsed) {
-        return;
-      }
-      const newText = `${parsed.key}${parsed.sep}${sanitizeEnvValue(value)}`;
-      if (newText === document.lineAt(line).text) {
-        return;
-      }
-      edit.replace(document.uri, document.lineAt(line).range, newText);
+      return;
     }
-
+    const line = Number(id.slice(1));
+    if (!(line >= 0 && line < document.lineCount)) {
+      return;
+    }
+    const parsed = parseEnvLine(document.lineAt(line).text, line);
+    if (!parsed) {
+      return;
+    }
+    const newText = `${parsed.key}${parsed.sep}${sanitizeEnvValue(value)}`;
+    if (newText === document.lineAt(line).text) {
+      return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(document.uri, document.lineAt(line).range, newText);
     await vscode.workspace.applyEdit(edit);
   }
 

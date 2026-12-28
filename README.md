@@ -106,9 +106,8 @@ object keeps everything under it.
   value is appended. Shush refuses a key that already exists instead of
   overwriting it.
 
-> **JSON caveat:** an edit or an add re-serialises the whole JSON document. The
-> original formatting is normalised, and integers larger than 2⁵³ lose
-> precision. If that matters for a file, open it as text.
+An edit or an add changes only that value. The rest of the file keeps its
+formatting.
 
 ## Version history
 

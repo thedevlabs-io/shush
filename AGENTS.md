@@ -34,9 +34,11 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
   outlive the data behind it.
 - **`diff.ts`** — pure key-level comparison (`added`/`removed`/`changed`/
   `unchanged`), keyed by env name or JSON path.
-- **`model.ts`** — pure helpers (env key validation, value sanitising, snapshot
-  id/pruning) with no `vscode` import, so `npm test` can bundle and run them
-  under `node:test`.
+- **`jsonFile.ts`** — a JSON file as rows, and each edit or addition as a change
+  of only the characters it concerns. Pure and unit-tested.
+- **`model.ts`** — pure helpers (the row type, env key validation, value
+  sanitising, snapshot id/pruning) with no `vscode` import, so `npm test` can
+  bundle and run them under `node:test`.
 - **`search.ts`** — the find bar's row filter (`filterRows`): matches a query
   against keys, values or both, keeps a matching leaf's ancestor containers and a
   matching container's subtree. Pure and `vscode`-free so it is unit-tested, and
@@ -73,12 +75,14 @@ guards against re-entrant swaps.
 - **env:** line-based. Each `KEY=VALUE` line becomes a row with id `L<lineNumber>`;
   comments/blank lines skipped. Edits rewrite only that one line, preserving the
   original key text and separator whitespace.
-- **JSON:** parsed and walked into an indented row tree (`buildRows`). Containers
-  become header rows; leaves carry a dotted/bracketed path id (e.g. `a.b[0].c`)
-  used to route edits. Editing re-serializes the whole document; `coerce()`
-  restores the original value's type (number/boolean/null) and `detectIndent()`
-  preserves the file's indentation style. Unparseable JSON is masked as one
-  `__raw__` block and is **not editable**.
+- **JSON** (`jsonFile.ts`): read into nodes with their offsets in the text.
+  Containers become header rows. A value's id is its path as JSON plus its place
+  among equal paths, so a key can hold a dot. An edit keeps the type of the value
+  (number/boolean/null) when the typed text allows it. **Never write parsed JSON
+  back:** `JSON.stringify` rounds long numbers. `JSON.rawJSON` would not, but the
+  server of VS Code 1.85, the oldest version we support, runs on Node 18, which
+  does not have it. Unparseable JSON is masked as one `__raw__` block and is
+  **not editable**.
 
 Find (`Cmd/Ctrl+F`) filters entirely inside the webview — the rows are already
 there, and matching a value never posts it back or unmasks it. Only the key name
