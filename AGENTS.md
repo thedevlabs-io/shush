@@ -13,9 +13,11 @@ Three source files, all in `src/`, bundled by esbuild into a single CJS file.
 
 - **`extension.ts`** — activation and the pattern-matching orchestration layer.
   Registers the custom editor and three commands (`shush.protectActiveFile`,
-  `shush.openConfig`, `shush.openAsText`). Owns the `ConfigStore` (merges
-  `shush.patterns` from settings with `patterns` arrays read from each
-  workspace folder's `.shushrc.json`) and the tab-swap logic.
+  `shush.openConfig`, `shush.openAsText`). Owns the tab-swap logic.
+- **`config.ts`** — `ConfigStore`: merges `shush.patterns` from settings with the
+  `patterns` of each workspace folder's `.shushrc.json`. A mistake in that file is
+  reported, and **it must never empty the patterns or be written over**: both
+  take protection away. File access is passed in, so it is unit-tested.
 - **`redactedEditor.ts`** — the `RedactedEnvEditorProvider`
   (`CustomTextEditorProvider`). Parses the document, renders a webview of
   key/value rows, and writes edits back via `WorkspaceEdit`. Contains the full

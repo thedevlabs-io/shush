@@ -1,54 +1,44 @@
-// ABOUTME: Entry point for Shush — registers the redacting custom editor, loads extra
-// ABOUTME: file patterns from settings and a committed .shushrc.json, and swaps matching
-// ABOUTME: files into the redacted editor so their values never stay on screen.
+// ABOUTME: Entry point for Shush — registers the redacting custom editor and the commands, and swaps
+// ABOUTME: files that match an extra pattern into the redacted editor so their values never stay on screen.
 
 import * as vscode from "vscode";
 import { RedactedEnvEditorProvider } from "./redactedEditor";
 import { basename, matchesAny } from "./glob";
 import { ENABLED_KEY, HistoryStore, MAX_VERSIONS_KEY } from "./history";
 import { HistoryPanel } from "./historyPanel";
-
-const CONFIG_FILE = ".shushrc.json";
+import { CONFIG_FILE, ConfigStore, messageOf } from "./config";
 
 /** URIs the user has explicitly chosen to view as plain text this session. */
 const textAllowed = new Set<string>();
 /** URIs currently being swapped into the redacted editor (avoids re-entrancy). */
 const inFlight = new Set<string>();
 
-/** The string entries of a `.shushrc.json` `patterns` array. Throws if the file is missing or invalid. */
-async function readConfigPatterns(uri: vscode.Uri): Promise<string[]> {
-  const bytes = await vscode.workspace.fs.readFile(uri);
-  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { patterns?: unknown };
-  return Array.isArray(parsed.patterns)
-    ? parsed.patterns.filter((p): p is string => typeof p === "string")
-    : [];
+function configUri(folder: vscode.Uri): vscode.Uri {
+  return vscode.Uri.joinPath(folder, CONFIG_FILE);
 }
 
-/** Loads and caches the extra patterns from settings + committed config files. */
-class ConfigStore {
-  private patterns: string[] = [];
-
-  async reload(): Promise<void> {
-    const fromSettings = vscode.workspace
-      .getConfiguration("shush")
-      .get<string[]>("patterns", []);
-
-    const fromFiles: string[] = [];
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE);
-      try {
-        fromFiles.push(...(await readConfigPatterns(uri)));
-      } catch {
-        // no config file in this folder, or it's invalid — skip it
-      }
+/** The text of a folder's config file, or undefined when it has none. */
+async function readConfig(folder: vscode.Uri): Promise<string | undefined> {
+  try {
+    return new TextDecoder().decode(await vscode.workspace.fs.readFile(configUri(folder)));
+  } catch (error) {
+    if (error instanceof vscode.FileSystemError && error.code === "FileNotFound") {
+      return undefined;
     }
-
-    this.patterns = [...new Set([...fromSettings, ...fromFiles])];
+    throw error;
   }
+}
 
-  get extraPatterns(): string[] {
-    return this.patterns;
-  }
+function createConfigStore(): ConfigStore {
+  return new ConfigStore({
+    folders: () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.toString()),
+    settingsPatterns: () => vscode.workspace.getConfiguration("shush").get<string[]>("patterns", []),
+    read: (folder) => readConfig(vscode.Uri.parse(folder)),
+    write: async (folder, text) => {
+      await vscode.workspace.fs.writeFile(configUri(vscode.Uri.parse(folder)), new TextEncoder().encode(text));
+    },
+    warn: (message) => void vscode.window.showWarningMessage(message),
+  });
 }
 
 /** Swap a matching file into the redacted editor if it isn't already there. */
@@ -84,29 +74,24 @@ function sweepOpenTabs(store: ConfigStore): void {
   }
 }
 
-async function addPattern(pattern: string): Promise<void> {
+async function addPattern(store: ConfigStore, pattern: string): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) {
     void vscode.window.showErrorMessage("Shush: open a folder first to save a config.");
     return;
   }
-  const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE);
-  let config: { patterns: string[] } = { patterns: [] };
   try {
-    config = { patterns: await readConfigPatterns(uri) };
-  } catch {
-    // starting a fresh config
+    const isNew = await store.add(folder.uri.toString(), pattern);
+    void vscode.window.showInformationMessage(
+      isNew
+        ? `Shush: protecting "${pattern}". Commit ${CONFIG_FILE} to share it with your team.`
+        : `Shush: "${pattern}" is already protected.`
+    );
+  } catch (error) {
+    void vscode.window.showErrorMessage(
+      `Shush: "${pattern}" was not added, because ${messageOf(error)}. Fix the file and try again.`
+    );
   }
-  if (config.patterns.includes(pattern)) {
-    void vscode.window.showInformationMessage(`Shush: "${pattern}" is already protected.`);
-    return;
-  }
-  config.patterns.push(pattern);
-  const body = JSON.stringify(config, null, 2) + "\n";
-  await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(body));
-  void vscode.window.showInformationMessage(
-    `Shush: protecting "${pattern}". Commit ${CONFIG_FILE} to share it with your team.`
-  );
 }
 
 /**
@@ -179,7 +164,7 @@ function openProtectedUris(): string[] {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const store = new ConfigStore();
+  const store = createConfigStore();
   const history = new HistoryStore(context.secrets, () => {
     const config = vscode.workspace.getConfiguration();
     return {
@@ -257,7 +242,7 @@ export function activate(context: vscode.ExtensionContext): void {
         value: `**/${name}`,
       });
       if (pattern) {
-        await addPattern(pattern.trim());
+        await addPattern(store, pattern.trim());
         await store.reload();
         sweepOpenTabs(store);
       }
@@ -294,7 +279,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showErrorMessage("Shush: open a folder first.");
         return;
       }
-      const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE);
+      const uri = configUri(folder.uri);
       try {
         await vscode.workspace.fs.stat(uri);
       } catch {

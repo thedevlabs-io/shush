@@ -67,7 +67,9 @@ protection:
 }
 ```
 
-Shush reads this file on startup and watches it for changes.
+Shush reads this file on startup and watches it for changes. If the file has a
+mistake, Shush says so, keeps the patterns it read before and does not write to
+the file.
 
 > **Note:** VS Code cannot add file associations at runtime. Files that match
 > your own patterns open in the text editor first and Shush then swaps them into

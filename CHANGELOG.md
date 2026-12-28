@@ -33,6 +33,12 @@ All notable changes to Shush are documented here. This project follows
   file while you typed, Shush wrote the value to the line it had before.
   - **Impact:** an edit goes to its key, also when the lines moved. When the
     value of that key changed or is gone, Shush says so and saves nothing.
+- **A mistake in `.shushrc.json` no longer takes the protection away.** One
+  comma too many was enough: Shush ignored the file without a word, and
+  **Protect Active File** then wrote a new one over it.
+  - **Impact:** Shush reports the mistake and keeps the patterns it read before.
+    Protect Active File adds nothing until the file is fixed, and it keeps other
+    keys in the file.
 
 ### Changed
 
