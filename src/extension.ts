@@ -74,6 +74,15 @@ function sweepOpenTabs(store: ConfigStore): void {
   }
 }
 
+/** The file in the active tab, in a text editor or in the redacted editor. */
+function activeFile(): vscode.Uri | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom) {
+    return input.uri;
+  }
+  return vscode.window.activeTextEditor?.document.uri;
+}
+
 async function addPattern(store: ConfigStore, pattern: string): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) {
@@ -213,8 +222,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("shush.openAsText", async (uri?: vscode.Uri) => {
-      const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+      const target = uri ?? activeFile();
       if (!target) {
+        void vscode.window.showErrorMessage("Shush: no active file to open as text.");
         return;
       }
       textAllowed.add(target.toString());
@@ -222,15 +232,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand("shush.protectActiveFile", async () => {
-      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-      let uri: vscode.Uri | undefined;
-      if (tab?.input instanceof vscode.TabInputText) {
-        uri = tab.input.uri;
-      } else if (tab?.input instanceof vscode.TabInputCustom) {
-        uri = tab.input.uri;
-      } else {
-        uri = vscode.window.activeTextEditor?.document.uri;
-      }
+      const uri = activeFile();
       if (!uri) {
         void vscode.window.showErrorMessage("Shush: no active file to protect.");
         return;
