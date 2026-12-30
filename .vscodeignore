@@ -9,8 +9,12 @@ AGENTS.md
 CLAUDE.md
 CLAUDE.local.md
 
+# The drawing that media/icon.png is made from.
+media/logo.svg
+
 # Source & build tooling — the bundled dist/extension.js is what ships.
 src/
+scripts/
 tsconfig.json
 eslint.config.mjs
 .gitignore
@@ -20,8 +24,8 @@ eslint.config.mjs
 # Build artifacts and local test files
 dist/*.test.cjs
 *.vsix
-.env
-.env.*
-*.env
+**/.env*
+**/*.env
+**/.dev.vars*
 .shushrc.json
 sample.json

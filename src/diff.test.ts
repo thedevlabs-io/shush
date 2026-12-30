@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describe, diffEntries, summarize, type Entry } from "./diff";
+import { describe, diffEntries, listedRows, summarize, type Entry } from "./diff";
 
 const e = (key: string, value: string): Entry => ({ key, value });
 
@@ -61,4 +61,14 @@ test("identical versions produce only unchanged rows", () => {
 test("summary line names every kind of change", () => {
   const rows = diffEntries([e("A", "1"), e("B", "2")], [e("A", "9"), e("C", "3")]);
   assert.equal(describe(summarize(rows)), "1 added, 1 removed, 1 changed");
+});
+
+test("a single version lists all of its keys, a comparison only what changed", () => {
+  const single = [{ key: "A", kind: "unchanged" as const, after: "1" }, { key: "B", kind: "unchanged" as const, after: "2" }];
+  assert.deepEqual(listedRows(single, true, false), single);
+  assert.deepEqual(listedRows([], true, false), []);
+
+  const compared = diffEntries([e("KEEP", "1"), e("GONE", "x")], [e("KEEP", "1"), e("NEW", "y")]);
+  assert.deepEqual(listedRows(compared, false, false).map((row) => row.key), ["NEW", "GONE"]);
+  assert.deepEqual(listedRows(compared, false, true), compared);
 });

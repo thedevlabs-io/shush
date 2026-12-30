@@ -5,6 +5,68 @@ All notable changes to Shush are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Changed
+
+- **The redacted editor and the history tab have The Dev Labs look.** Colours,
+  buttons, fields, fonts and the icon now match thedevlabs.io.
+  - **Why:** the screens took their colours from the theme of the editor, so the
+    main buttons were blue in many themes and Shush looked different everywhere.
+  - **Impact:** the screens no longer take the colours of your theme. They still
+    follow it from light to dark, as it changes. **High-contrast themes keep
+    their own colours.** Commands, settings, stored versions and the way values
+    are masked are as before.
+- **Revealed values are easier to read.** They are in Geist Mono, with a slashed
+  zero and without ligatures, so `0` and `O`, and `1`, `l` and `I`, can be told
+  apart. The history tab shows a long value or a key over several lines in full.
+  - **Impact:** the fonts are part of the extension. Nothing is downloaded, and a
+    value is masked before, while and after they load.
+- **Long names and narrow editors work.** A long name wraps instead of pushing its
+  value off the screen, and in a narrow editor the value goes below the name.
+- **A new icon.** The last dot of "sh..." almost touched the edge of the tile, and the
+  letters depended on a font on your computer. The new one is centred, drawn as
+  shapes and readable at small sizes.
+
+### Fixed
+
+- **A secrets file that was already open no longer stays open as text.** A `.env`
+  file that VS Code opened before it knew Shush showed all of its values until you
+  closed it.
+  - **Why:** VS Code opens files without waiting for its extensions. This happened
+    right after installing Shush, and when VS Code started with it for the first time.
+    Shush only looked at open files that matched your own patterns.
+  - **Impact:** when Shush starts, it moves open `.env` and `.dev.vars` files to the
+    redacted editor, also in tabs behind others. The raw file can still show for a
+    moment before that, and the README now says when. Unsaved changes are kept.
+- **The text tab closes after a file moved to the redacted editor.** Before, the tab
+  with the raw file could stay behind it for files that match your own patterns.
+- **VS Code no longer says "There are multiple default editors available"** when you
+  open a `.env` file.
+  - **Why:** two of the patterns of Shush matched that name, and VS Code took them for
+    two editors.
+  - **Impact:** one pattern covers the same files as before.
+- **The history tab shows a single version again.** With **From** set to *Nothing*,
+  it said "Nothing changed between these versions" and listed no keys.
+- **The history texts are true for VS Code in the browser.** They named the credential
+  store of your OS, but there the snapshots stay in the storage of that one browser.
+  - **Impact:** the dialog, the history panel, the setting and the README say so. When
+    nothing is stored, Shush no longer offers to delete snapshots or says that it did.
+- **Shush says so when stored versions could not be deleted**, instead of reporting
+  success while the credential store can't be read.
+
+### Internal
+
+- `style.ts` holds the look of both webviews, and `style.test.ts` checks the
+  contrast, the weight and the size of the text, and that no colour of the theme
+  is used outside high contrast.
+- The Content Security Policy also allows the extension's own fonts, and the
+  webviews can read only the folder of those fonts.
+- `.env` and `.dev.vars` files stay out of the package at any depth.
+- `builtIn.ts` holds the pattern of the built-in files, with a test for each name and
+  one that compares it with `package.json`. `swap.ts` holds the rules for moving an open
+  file, with tests.
+
 ## [0.4.2] - 2026-12-30
 
 ### Security

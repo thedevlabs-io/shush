@@ -14,16 +14,16 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
 - **`extension.ts`** — activation and the pattern-matching orchestration layer.
   Registers the custom editor and five commands (`shush.protectActiveFile`,
   `shush.openConfig`, `shush.openAsText`, `shush.toggleHistory`,
-  `shush.clearHistory`). Owns the tab-swap logic. While the redacted editor is
-  open there is no `activeTextEditor`: ask `activeFile()` for the file.
+  `shush.clearHistory`), and decides which tabs `swap.ts` moves. While the redacted
+  editor is open there is no `activeTextEditor`: ask `activeFile()` for the file.
 - **`config.ts`** — `ConfigStore`: merges `shush.patterns` from settings with the
   `patterns` of each workspace folder's `.shushrc.json`. A mistake in that file is
   reported, and **it must never empty the patterns or be written over**: both
   take protection away. File access is passed in, so it is unit-tested.
 - **`redactedEditor.ts`** — the `RedactedEnvEditorProvider`
   (`CustomTextEditorProvider`). Parses the document, renders a webview of
-  key/value rows, and writes edits back via `WorkspaceEdit`. Contains the full
-  webview HTML/CSS/JS inline in `html()`.
+  key/value rows, and writes edits back via `WorkspaceEdit`. Contains the
+  webview's HTML and JS inline in `html()`, and the CSS of its own layout.
 - **`history.ts`** — `HistoryStore`, the opt-in snapshot store. Snapshots go into
   `context.secrets` (`SecretStorage`), one JSON bucket per file keyed by a sha256
   of the URI, plus an index key so "clear all" can find every bucket. **Never
@@ -37,7 +37,8 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
   One panel per file, reused; `closeAll()` runs on any purge so a tab can't
   outlive the data behind it.
 - **`diff.ts`** — pure key-level comparison (`added`/`removed`/`changed`/
-  `unchanged`), keyed by env name or JSON path.
+  `unchanged`), keyed by env name or JSON path, and the rows the tab lists. The
+  webview embeds `listedRows.toString()`, so it must stay self-contained.
 - **`rows.ts`** — the rows of a file in either format, and the change an edited
   row makes. Every edit passes `changeFor`, which checks it against what the
   person saw. Pure and unit-tested, like the two files it uses:
@@ -54,15 +55,29 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
   references) and why `html()` binds it to a `const` (the minified build renames
   the declaration).
 - **`webview.ts`** — what both webviews share: the per-render script nonce, the
-  Content Security Policy and the icons.
+  Content Security Policy, the addresses of the fonts and the icons.
+- **`style.ts`** — the look of both webviews: colours, fonts, buttons, fields,
+  pills and rows. See "The look" below.
+- **`builtIn.ts`** — the one pattern for the files Shush protects by default, and
+  whether the person set the text editor for a file. Unit-tested.
+- **`swap.ts`** — moves open text tabs to the redacted editor. Unit-tested, see below.
 - **`glob.ts`** — a hand-rolled minimal glob matcher (`**`, `*`, `?` only) for the
-  user patterns, and `basename`. No external glob dependency.
+  user patterns, the same with VS Code's rules for editor patterns (`{a,b}`, `[ab]`,
+  any case), and `basename`. No external glob dependency.
 
 ### Two protection mechanisms — this is the key design distinction
 
 1. **Built-in patterns** (`.env`, `.env.*`, `*.env`, `.dev.vars`, `.dev.vars.*`)
    are declared as the custom editor's `selector` in `package.json`. VS Code
-   opens these in the redacted editor **by default, with zero flash**.
+   opens these in the redacted editor by itself, without a flash, **once it knows
+   Shush**. It does not wait for that: a file it opens right after the install or on
+   the first start opens as text, and stays so. So `activate()` swaps the open text
+   tabs of built-in files, **once**.
+   - **The selector is one pattern on purpose**, `BUILT_IN_PATTERN` in `builtIn.ts`.
+     With `**/.env` and `**/*.env` side by side, VS Code asks which of the "multiple
+     default editors" to use. A test compares it with `package.json`.
+   - Never sweep built-in files again later. VS Code uses the selector by then, so a
+     text tab is there on purpose, after **Reopen Editor With...** for example.
 2. **User patterns** (`.shushrc.json` + `shush.patterns` setting) cannot be
    registered as a static file association at runtime — a VS Code limitation.
    Instead `extension.ts` watches open tabs (`onDidChangeTabs`) and *swaps* a
@@ -71,9 +86,25 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
    for these files. Keep this trade-off in mind; it's documented in the README
    and is intentional.
 
-`textAllowed` (a URI set) tracks files the user explicitly reopened as plain
-text via `shush.openAsText`, so the swap logic leaves them alone. `inFlight`
-guards against re-entrant swaps.
+**`swap.ts`** does the swap, and gets the tabs passed in, so its rules are unit-tested:
+
+- It opens the redacted editor in the group of the text tab, keeps the order and the
+  focus, and closes the text tabs of that file. A file has one redacted editor, so one
+  that was open in two groups ends up in one of them. A pinned tab loses its pin.
+- **A tab with unsaved changes stays until the file is saved**: the redacted editor
+  shares its document, but VS Code would ask to throw the changes away to close the last
+  one. Only the tab behind the redacted editor stays, so no other group shows the text.
+- **A file the person opened as text stays that way** after `shush.openAsText`, until
+  its last text tab closes. A built-in file does so after **Reopen Editor With...** too.
+  A file of a user pattern does not: a text tab from there looks the same as one from a
+  click in the Explorer, which must be masked. The choice is never stored: after a
+  reload, or a restart of the extensions, the file is masked again. Don't use
+  `vscode.env.sessionId` to tell a reload: it is a constant with `--disable-telemetry`.
+- An entry for the text editor in `workbench.editorAssociations` wins for a built-in
+  file, as in VS Code, but **not over a user pattern**: `"*.json": "default"` is common
+  and must not take the protection of `firebase.json` away.
+- Comparisons (`TabInputTextDiff`) stay as they are: VS Code shows them as text at any
+  time.
 
 ### Editor parsing model (`rows.ts`)
 
@@ -113,6 +144,36 @@ extension. The history tab gets its rows in its HTML and sends `select` and
 values are masked like the live ones. A strict CSP with a per-render nonce guards
 both inline scripts.
 
+### The look (`style.ts`)
+
+**The owner decided (December 2026) that both webviews follow The Dev Labs look, the
+colours and controls of the logo and of thedevlabs.io, and not the editor's theme.**
+Don't turn this back into theme colours.
+
+- Colours come from the variables in `style.ts` and nowhere else. A webview adds only
+  the layout of its own parts. `style.test.ts` checks this, the contrast, and
+  every weight and size.
+- **Light or dark follows the kind of the active theme**, from the class VS Code puts
+  on `<body>`, live. Never the setting of the OS.
+- **High contrast keeps VS Code's own colours**, with visible borders. That is for
+  access. The size of the editor's text counts in every theme, for the same reason.
+- One orange button per area, for its main action. Text on orange is `#0e0e10`, never
+  white. Red, green and amber only where they mean something, next to a word.
+- **The text is light, by the owner's choice.** 400 for all text, names and values, 500
+  for buttons, table heads, labels and pills (400 for the choices that are not
+  selected), 600 for the title only, never more. The base size is 13px. Separate
+  things with the muted colour or space, not with weight.
+- **A mask never depends on a font or on CSS.** A masked field is a password field and
+  a masked cell of the history tab holds dots, so nothing shows while a font loads or
+  the theme changes. A revealed value has a slashed zero and no ligatures.
+- The fonts are Geist and Geist Mono, from the `@fontsource-variable` packages.
+  `scripts/copy-fonts.mjs` puts them and their licence (OFL) in `dist/fonts` during the
+  build. That folder is the only one the webviews may read.
+- The icon is `media/logo.svg`, drawn as paths. After a change, export it to
+  `media/icon.png` at 256x256.
+- Menus, input boxes, notifications and the list of a dropdown belong to VS Code or to
+  the OS. Never write to the user's settings to colour them.
+
 ## Build and test
 
 ```bash
@@ -131,16 +192,20 @@ gives `@vscode/vsce` a minimatch without known vulnerabilities. Remove it when t
 
 ## Conventions specific to this repo
 
-- `README.md` is the Marketplace page, and this repo is private. Link only to
-  public pages. `vsce` stops at a relative link or picture, because the manifest
-  names no `repository`.
+- **This repo is public.** Everything in it, commits and pull requests included, can
+  be read by anyone: no real secrets, personal addresses, local paths or names of
+  private repos, and only invented values in tests and screenshots.
+- `README.md` is the Marketplace page. Links to this repo work there, as full
+  addresses: `vsce` stops at a relative link or picture, because the manifest names
+  no `repository`.
 - Source files start with a 2-line `ABOUTME:` comment.
-- No runtime dependencies — only dev tooling (esbuild, typescript, types). Keep
+- No runtime dependencies — only dev tooling (esbuild, typescript, types, fonts). Keep
   it that way; the glob matcher is deliberately in-house to avoid a dependency.
 - `dist/extension.js` is the shipped artifact (referenced by `main`); rebuild
   before packaging (`vscode:prepublish` handles this).
-- When changing built-in file coverage, update **both** the `customEditors`
-  selector in `package.json` and the README's "Protected files" list.
+- When changing built-in file coverage, update `BUILT_IN_PATTERN` in `builtIn.ts`,
+  the `customEditors` selector in `package.json` and the README's "Protected files"
+  list, and add the names to `builtIn.test.ts`.
 
 ## User Preference
 - never commit to main — always build first (`npm run build`), verify the extension works,

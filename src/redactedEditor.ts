@@ -2,20 +2,24 @@
 // ABOUTME: Handles env (KEY=VALUE) files and JSON files (key-aware leaf redaction).
 
 import * as vscode from "vscode";
-import { HistoryStore } from "./history";
+import { HistoryStore, storeName } from "./history";
 import { addToJson, jsonParents, type JsonParent } from "./jsonFile";
 import { envKeyName, isValidEnvKey, sanitizeEnvValue, type SnapshotMeta, type TextChange } from "./model";
 import { changeFor, parseText, toEntries, type Format, type Parsed, type ValueEdit } from "./rows";
 import { diffEntries, type DiffRow } from "./diff";
 import { HistoryPanel } from "./historyPanel";
 import { filterRows } from "./search";
+import { sharedStyles } from "./style";
 import { basename } from "./glob";
+import { VIEW_TYPE } from "./builtIn";
 import {
   CLOSE_ICON,
   contentSecurityPolicy,
   createNonce,
   EYE_ICON,
   EYE_OFF_ICON,
+  fontUris,
+  WARNING_ICON,
 } from "./webview";
 
 function detectFormat(document: vscode.TextDocument): Format {
@@ -76,17 +80,21 @@ function stamp(at: number): string {
 // ---- provider ------------------------------------------------------------
 
 export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvider {
-  public static readonly viewType = "shush.redactedEditor";
+  public static readonly viewType = VIEW_TYPE;
 
-  public static register(history: HistoryStore): vscode.Disposable {
+  public static register(history: HistoryStore, fonts: vscode.Uri): vscode.Disposable {
     return vscode.window.registerCustomEditorProvider(
       RedactedEnvEditorProvider.viewType,
-      new RedactedEnvEditorProvider(history),
+      new RedactedEnvEditorProvider(history, fonts),
       { webviewOptions: { retainContextWhenHidden: false } }
     );
   }
 
-  constructor(private readonly history: HistoryStore) {}
+  constructor(
+    private readonly history: HistoryStore,
+    /** The folder of the fonts, the only one the webviews may read. */
+    private readonly fonts: vscode.Uri
+  ) {}
 
   private parse(document: vscode.TextDocument): Parsed {
     return parseText(document.getText(), detectFormat(document));
@@ -97,8 +105,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     webviewPanel: vscode.WebviewPanel,
     _token: vscode.CancellationToken
   ): void {
-    webviewPanel.webview.options = { enableScripts: true };
-    webviewPanel.webview.html = this.html();
+    webviewPanel.webview.options = { enableScripts: true, localResourceRoots: [this.fonts] };
+    webviewPanel.webview.html = this.html(webviewPanel.webview);
 
     const isThisDoc = (uri: vscode.Uri) => uri.toString() === document.uri.toString();
 
@@ -176,11 +184,18 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         await this.restoreVersion(document, Number(msg.at));
         await postVersions();
       } else if (msg.type === "clearHistory") {
-        await this.history.clearFile(document.uri.toString());
+        try {
+          await this.history.clearFile(document.uri.toString());
+        } catch (error) {
+          console.error("[Shush] failed to delete the history of a file", error);
+          void vscode.window.showErrorMessage("Shush: the history of this file may not be deleted. Try again.");
+        }
         await postVersions();
       }
     });
   }
+
+  private readonly store = storeName(vscode.env.uiKind === vscode.UIKind.Web);
 
   /** Files we've already warned about, so a failing keychain nags once, not on every save. */
   private readonly warned = new Set<string>();
@@ -208,7 +223,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       if (!this.warned.has(key)) {
         this.warned.add(key);
         void vscode.window.showWarningMessage(
-          "Shush: couldn't write to the OS credential store, so version history is not being saved."
+          `Shush: couldn't write to ${this.store}, so version history is not being saved.`
         );
       }
     }
@@ -374,7 +389,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         onSelect: (nextBefore, nextAfter) =>
           void this.openHistoryTab(document, nextBefore, nextAfter),
         onRestore: (target) => void this.restoreVersion(document, target),
-      }
+      },
+      this.fonts
     );
   }
 
@@ -419,9 +435,9 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     return true;
   }
 
-  private html(): string {
+  private html(webview: vscode.Webview): string {
     const n = createNonce();
-    const csp = contentSecurityPolicy(n);
+    const csp = contentSecurityPolicy(n, webview.cspSource);
 
     return /* html */ `<!DOCTYPE html>
 <html lang="en">
@@ -429,109 +445,83 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style>
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
-         color: var(--vscode-foreground); padding: 0; margin: 0; }
-  .header { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); }
-  .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-         padding: 8px 14px; background: var(--vscode-editor-background);
-         border-bottom: 1px solid var(--vscode-panel-border); }
-  .bar .name { font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis;
-               white-space: nowrap; }
-  button { font: inherit; line-height: 18px; color: var(--vscode-button-foreground);
-           background: var(--vscode-button-background);
-           border: 1px solid var(--vscode-button-border, transparent);
-           padding: 2px 10px; border-radius: 2px; cursor: pointer; }
-  button:hover { background: var(--vscode-button-hoverBackground); }
-  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-  button[aria-expanded=true] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-  button[aria-expanded=true]:hover { background: var(--vscode-button-hoverBackground); }
-  button[aria-expanded=true], .find .scope button[aria-pressed=true] {
-    outline: 1px solid var(--vscode-contrastActiveBorder, transparent); outline-offset: -1px; }
-  button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
-  .note { padding: 8px 14px; font-size: 12px;
-          color: var(--vscode-inputValidation-warningForeground, var(--vscode-foreground));
-          background: var(--vscode-inputValidation-warningBackground, transparent);
-          border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-panel-border)); }
-  table { border-collapse: collapse; width: 100%; }
-  td { padding: 4px 14px; vertical-align: middle; border-bottom: 1px solid var(--vscode-panel-border); }
-  #rows tr:hover td { background: var(--vscode-list-hoverBackground); }
-  td.key { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
-           white-space: nowrap; color: var(--vscode-symbolIcon-variableForeground); }
-  td.val { width: 100%; }
-  td.act { padding-left: 0; }
-  tr.container td { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
-                    font-weight: 600; color: var(--vscode-descriptionForeground); padding-top: 8px; }
-  .twisty { margin-right: 4px; }
-  .locked { padding-top: 2px; font-size: 12px; color: var(--vscode-descriptionForeground); }
-  input { width: 100%; box-sizing: border-box; font-family: var(--vscode-editor-font-family);
-          font-size: var(--vscode-editor-font-size); line-height: 18px;
-          color: var(--vscode-input-foreground); background: var(--vscode-input-background);
-          border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; padding: 3px 6px; }
-  input::placeholder { color: var(--vscode-input-placeholderForeground); }
-  input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-  input[type=checkbox] { width: auto; margin: 0; }
-  input[type=checkbox]:focus { outline-offset: 1px; }
-  .icon { display: inline-flex; align-items: center; justify-content: center; flex: none;
-          width: 24px; height: 24px; padding: 0; border-radius: 5px; border: 1px solid transparent;
-          color: var(--vscode-icon-foreground, var(--vscode-foreground)); background: transparent; }
-  .icon:hover { background: var(--vscode-toolbar-hoverBackground);
-                outline: 1px dashed var(--vscode-toolbar-hoverOutline, transparent); outline-offset: -1px; }
-  .icon svg { width: 16px; height: 16px; }
-  .empty { padding: 24px 14px; color: var(--vscode-descriptionForeground); }
-  .find { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 14px;
-          background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-          border-bottom: 1px solid var(--vscode-panel-border); font-size: 12px; }
-  .find input[type=search], .find input[type=password], .find input[type=text] { flex: 1; min-width: 120px; width: auto; }
-  .find .scope { display: inline-flex; gap: 2px; }
-  .find .scope button { padding: 1px 8px; font-size: 12px; }
-  .find .scope button[aria-pressed=true] { color: var(--vscode-button-foreground);
-                                           background: var(--vscode-button-background); }
-  .find .scope button[aria-pressed=true]:hover { background: var(--vscode-button-hoverBackground); }
-  .find label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
-  .find .count { white-space: nowrap; color: var(--vscode-descriptionForeground); min-width: 70px; text-align: right; }
-  mark { background: var(--vscode-editor-findMatchHighlightBackground, rgba(234,92,0,.33));
-         outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent);
-         color: inherit; border-radius: 2px; }
-  .versions { display: none; border-bottom: 1px solid var(--vscode-panel-border);
-              max-height: 40vh; overflow-y: auto;
-              background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
-  .versions ul { list-style: none; margin: 0; padding: 4px 0; }
-  .versions li { display: flex; align-items: center; gap: 6px; padding: 3px 14px; font-size: 12px; }
-  .versions li:hover { background: var(--vscode-list-hoverBackground); }
-  .versions li .when { margin-right: auto; font-family: var(--vscode-editor-font-family); }
-  .versions .hint { padding: 6px 14px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+<style>${sharedStyles(fontUris(webview, this.fonts))}
+  .note { display: flex; align-items: center; gap: 8px; padding: 10px 16px; color: var(--warning);
+          background: var(--panel); border-bottom: 1px solid var(--border); }
+  .note svg { width: 16px; height: 16px; flex: none; }
+
+  #rows:empty { display: none; }
+  .keys { width: 34%; }
+  .eyes { width: 56px; }
+  td.key { padding-left: calc(16px + min(var(--depth) * 16px, 16vw)); }
+  td.act { padding: 0 16px 0 0; }
+  td.val { padding-right: 8px; }
+  tr.container td { color: var(--muted); background: var(--table-head); }
+  .twisty { margin-right: 6px; color: var(--accent-ink); }
+  .locked { padding-top: 4px; }
+
+  .find { display: none; }
+  .find input:not([type=checkbox]) { flex: 1 1 200px; width: auto; }
+  .find label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .find .count { min-width: 86px; text-align: right; }
+  mark { color: var(--accent-ink); background: var(--accent-soft); border-radius: 3px;
+         box-shadow: 0 0 0 1px var(--accent-ink); }
+
+  .versions { display: none; max-height: 40vh; padding: 10px 16px; overflow-y: auto;
+              background: var(--panel); border-top: 1px solid var(--border); }
+  .versions ul { list-style: none; margin: 0 0 10px; padding: 0; }
+  .versions li { display: flex; align-items: center; gap: 8px; padding: 6px 0;
+                 border-bottom: 1px solid var(--border); }
+  .versions .when { margin-right: auto; }
+  .versions > .hint { font-size: 13px; }
+  .versions .hint + .hint { padding-top: 10px; }
+
+  /* A name goes above its value when there is no room beside it. */
+  @media (max-width: 720px) {
+    main { padding: 12px; }
+    #rows, #rows tbody { display: block; }
+    #rows tr { display: grid; grid-template-columns: 1fr auto; }
+    #rows colgroup { display: none; }
+    #rows td.key { grid-column: 1 / -1; padding: 10px 12px 0 calc(12px + min(var(--depth) * 8px, 96px)); }
+    #rows td.val { padding: 6px 4px 10px calc(12px + min(var(--depth) * 8px, 96px)); border-top: 0; }
+    #rows td.act { padding: 6px 12px 10px 0; border-top: 0; }
+    #rows tr.container td { grid-column: 1 / -1; padding: 8px 12px 8px calc(12px + min(var(--depth) * 8px, 96px)); }
+    #rows tr:not(.container) td { border-radius: 0; background: none; }
+  }
 </style>
 </head>
 <body>
   <div class="header">
   <div class="bar">
-    <span class="name" id="name">secrets</span>
-    <button class="secondary" id="add" title="Add a new value. The value prompt hides what you type.">+ Add value</button>
-    <button class="secondary" id="findBtn" title="Find (Cmd/Ctrl+F)" aria-expanded="false" aria-controls="find">Find</button>
-    <button class="secondary" id="historyBtn" title="Stored versions of this file" aria-expanded="false" aria-controls="versions">History</button>
-    <button class="secondary" id="toggleAll" title="Show or hide every value">Reveal all</button>
-    <button class="secondary" id="openText" title="Reopen this file in the plain text editor">Open as text</button>
+    <h1 class="name" id="name">secrets</h1>
+    <button class="primary" id="add" title="Add a new value. The value prompt hides what you type.">+ Add value</button>
+    <button id="findBtn" title="Find (Cmd/Ctrl+F)" aria-expanded="false" aria-controls="find">Find</button>
+    <button id="historyBtn" title="Stored versions of this file" aria-expanded="false" aria-controls="versions">History</button>
+    <button id="toggleAll" title="Show or hide every value">Reveal all</button>
+    <button id="openText" title="Reopen this file in the plain text editor">Open as text</button>
   </div>
-  <div class="find" id="find" role="search">
+  <div class="strip find" id="find" role="search">
     <input type="password" id="q" placeholder="Filter by name or value…" spellcheck="false"
            autocomplete="off" aria-label="Filter rows">
     <button class="icon" id="qEye"></button>
     <span class="scope" id="scope" role="group" aria-label="Match against">
-      <button class="secondary" data-scope="both" aria-pressed="true">Both</button>
-      <button class="secondary" data-scope="keys" aria-pressed="false">Names</button>
-      <button class="secondary" data-scope="values" aria-pressed="false">Values</button>
+      <button data-scope="both" aria-pressed="true">Both</button>
+      <button data-scope="keys" aria-pressed="false">Names</button>
+      <button data-scope="values" aria-pressed="false">Values</button>
     </span>
     <label><input type="checkbox" id="caseSensitive"> Match case</label>
-    <span class="count" id="count"></span>
+    <span class="hint count" id="count"></span>
     <button class="icon" id="findClose" title="Close (Esc)" aria-label="Close find">${CLOSE_ICON}</button>
   </div>
   <div class="versions" id="versions"></div>
   </div>
-  <div class="note" id="note" role="status" style="display:none"></div>
-  <table id="rows"></table>
-  <div class="empty" id="empty" style="display:none">No values found to redact.</div>
+  <div class="note" id="note" role="status" style="display:none">${WARNING_ICON}<span id="noteText"></span></div>
+  <main>
+    <div class="card">
+      <table id="rows"></table>
+      <div class="empty" id="empty" style="display:none">No values found to redact.</div>
+    </div>
+  </main>
 <script nonce="${n}">
   const vscode = acquireVsCodeApi();
   let allRevealed = false;
@@ -610,15 +600,19 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       ? result.matches + (result.matches === 1 ? ' match' : ' matches')
       : '';
 
-    for (const r of rows) {
-      const indent = (r.depth || 0) * 16;
+    // The widths are on the columns, because the first row can be a header over all of them.
+    if (rows.length) {
+      table.innerHTML = '<colgroup><col class="keys"><col><col class="eyes"></colgroup>';
+    }
 
+    for (const r of rows) {
       if (r.container) {
         const tr = document.createElement('tr');
         tr.className = 'container';
         const td = document.createElement('td');
         td.colSpan = 3;
-        td.style.paddingLeft = (14 + indent) + 'px';
+        td.className = 'key';
+        td.style.setProperty('--depth', String(r.depth || 0));
         td.innerHTML = '<span class="twisty">▸</span>';
         labelInto(td, r.label);
         tr.appendChild(td);
@@ -630,7 +624,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 
       const kd = document.createElement('td');
       kd.className = 'key';
-      kd.style.paddingLeft = (14 + indent) + 'px';
+      tr.style.setProperty('--depth', String(r.depth || 0));
       labelInto(kd, r.label);
       tr.appendChild(kd);
 
@@ -651,7 +645,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       if (!r.id || /[\\r\\n]/.test(r.value)) {
         input.readOnly = true;
         const hint = document.createElement('div');
-        hint.className = 'locked';
+        hint.className = 'hint locked';
         hint.textContent = 'Open the file as text to change this value.';
         vd.appendChild(hint);
       }
@@ -681,11 +675,12 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       p.className = 'hint';
       p.textContent =
         'Version history is off. When on, Shush keeps a snapshot of this file each time ' +
-        'you save it, encrypted in your OS credential store and never in the project folder.';
+        'you save it, in ' + ${JSON.stringify(this.store)} + ' and never in the project folder.';
       box.appendChild(p);
       const wrap = document.createElement('div');
       wrap.className = 'hint';
       const on = document.createElement('button');
+      on.className = 'primary';
       on.textContent = 'Turn on version history';
       on.addEventListener('click', () => vscode.postMessage({ type: 'toggleHistory' }));
       wrap.appendChild(on);
@@ -710,14 +705,12 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       li.appendChild(when);
 
       const diff = document.createElement('button');
-      diff.className = 'secondary';
       diff.textContent = 'Diff';
       diff.title = 'Compare this version with the current file, in its own tab';
       diff.addEventListener('click', () => vscode.postMessage({ type: 'diffVersion', at: v.at }));
       li.appendChild(diff);
 
       const restore = document.createElement('button');
-      restore.className = 'secondary';
       restore.textContent = 'Restore';
       restore.title = 'Show what would change, then restore';
       restore.addEventListener('click', () =>
@@ -731,7 +724,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
     const clear = document.createElement('div');
     clear.className = 'hint';
     const btn = document.createElement('button');
-    btn.className = 'secondary';
+    btn.className = 'danger';
     btn.textContent = 'Delete history for this file';
     btn.addEventListener('click', () => vscode.postMessage({ type: 'clearHistory' }));
     clear.appendChild(btn);
@@ -744,7 +737,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       document.getElementById('name').textContent = m.fileName || 'secrets';
       historyEnabled = !!m.historyEnabled;
       const note = document.getElementById('note');
-      if (m.note) { note.textContent = m.note; note.style.display = 'block'; }
+      if (m.note) { document.getElementById('noteText').textContent = m.note; note.style.display = 'flex'; }
       else { note.style.display = 'none'; }
       allRows = m.rows || [];
       render();
