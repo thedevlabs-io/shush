@@ -125,6 +125,10 @@ npm run package    # a .vsix, after lint, tests and build
 
 **F5** in VS Code starts an Extension Development Host.
 
+`npm run package` needs Node 22 or later. The `overrides` entry in `package.json`
+gives `@vscode/vsce` a minimatch without known vulnerabilities. Remove it when the
+`vsce` release in use asks for minimatch 11 itself.
+
 ## Conventions specific to this repo
 
 - `README.md` is the Marketplace page, and this repo is private. Link only to

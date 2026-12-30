@@ -5,6 +5,29 @@ All notable changes to Shush are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-30
+
+### Security
+
+- **The tools that build Shush no longer have known vulnerabilities.**
+  `npm audit` reported 29 packages (1 critical, 15 high, 13 moderate) and now
+  reports none.
+  - **Why:** all of them were development tools: the packager, the bundler and
+    the linter. Shush has no runtime dependencies, so none of that code was ever
+    in the extension. **Earlier versions did not expose you to them.**
+  - **Impact:** Shush works as before. The new bundler writes the same code in a
+    slightly different form.
+
+### Internal
+
+- `@vscode/vsce` 3 to 4, which replaced or dropped cheerio, glob, markdown-it
+  and keytar and asks for Node 22 or later. `esbuild` 0.20 to 0.28,
+  `typescript-eslint` 8.66 to 8.77, and the affected indirect packages to their
+  fixed versions. The development install went from 416 to 274 locked packages.
+- An `overrides` entry gives `@vscode/vsce` minimatch 11, because its newest
+  release still asks for version 10, which has no fix. It selects the same files
+  for the package.
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed
