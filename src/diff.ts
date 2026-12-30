@@ -59,6 +59,11 @@ export function summarize(rows: DiffRow[]): DiffSummary {
   return summary;
 }
 
+/** The rows the history tab lists. A single version has no changes: all of it counts. Embedded in the page, so self-contained. */
+export function listedRows(rows: DiffRow[], single: boolean, showUnchanged: boolean): DiffRow[] {
+  return rows.filter((row) => single || showUnchanged || row.kind !== "unchanged");
+}
+
 /** One-line description of a diff, for the panel header. */
 export function describe(summary: DiffSummary): string {
   const parts: string[] = [];

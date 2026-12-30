@@ -2,7 +2,7 @@
 // ABOUTME: Deliberately a webview, not VS Code's diff editor — that would render every secret as plain text.
 
 import * as vscode from "vscode";
-import { describe, summarize, type DiffRow } from "./diff";
+import { describe, listedRows, summarize, type DiffRow } from "./diff";
 import { sharedStyles } from "./style";
 import {
   ARROW_ICON,
@@ -136,7 +136,7 @@ export class HistoryPanel {
   .added   .pill { color: var(--success); border-color: currentColor; }
   .removed .pill { color: var(--danger); border-color: currentColor; }
   .changed .pill { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-border); }
-  tr.unchanged td { color: var(--muted); }
+  .compare tr.unchanged td { color: var(--muted); }
 
   /* The columns go below each other when there is no room, each with its own heading. */
   @media (max-width: 640px) {
@@ -177,6 +177,8 @@ export class HistoryPanel {
 <script nonce="${nonce}">
   const content = JSON.parse(document.getElementById('payload').textContent);
   const SUMMARY = ${JSON.stringify(summary)};
+  // The tested function itself, bound to a const because the build renames it.
+  const listedRows = ${listedRows.toString()};
   let revealed = false;
   let showUnchanged = false;
 
@@ -228,7 +230,7 @@ export class HistoryPanel {
   function render() {
     const table = document.getElementById('table');
     table.innerHTML = '';
-    const rows = content.rows.filter(r => showUnchanged || r.kind !== 'unchanged');
+    const rows = listedRows(content.rows, content.single, showUnchanged);
 
     const empty = document.getElementById('empty');
     if (!rows.length) {

@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HistoryStore, type HistorySettings, type SecretStore } from "./history";
+import { HistoryStore, storeName, type HistorySettings, type SecretStore } from "./history";
 
 class FakeSecrets implements SecretStore {
   readonly map = new Map<string, string>();
@@ -119,4 +119,42 @@ test("version metadata never carries content", async () => {
   const { store } = make();
   await store.capture(URI, ".env", "API_KEY=hunter2");
   assert.equal(JSON.stringify(await store.list(URI)).includes("hunter2"), false);
+});
+
+test("a browser that never stored anything reports no versions and no error", async () => {
+  // The setting is on, because it was turned on in another browser.
+  const { secrets, store } = make();
+  assert.deepEqual(await store.list(URI), []);
+  assert.equal(await store.contentAt(URI, 1), undefined);
+  assert.equal(await store.hasSnapshots([URI]), false);
+  assert.equal(await store.clearAll([URI]), 0);
+  await store.clearFile(URI);
+  assert.deepEqual(await store.list(URI), []);
+
+  assert.equal(await store.capture(URI, ".env", "A=1"), "stored");
+  assert.equal(await store.hasSnapshots(), true);
+  secrets.map.clear();
+  assert.deepEqual(await store.list(URI), []);
+  assert.equal(await store.hasSnapshots([URI]), false);
+});
+
+test("only files with versions count as cleared, and an unreadable one does", async () => {
+  const { secrets, store } = make();
+  await store.capture(URI, ".env", "A=1");
+  assert.equal(await store.clearAll([URI, "file:///p/other.env"]), 1);
+
+  await store.capture(URI, ".env", "A=1");
+  const read = secrets.get.bind(secrets);
+  secrets.get = () => Promise.reject(new Error("locked"));
+  assert.equal(await store.hasSnapshots(), true);
+  await assert.rejects(store.clearAll(), /locked/);
+  await assert.rejects(store.capture("file:///p/other.env", "other.env", "B=2"), /locked/);
+  secrets.get = read;
+  assert.equal(await store.clearAll(), 1, "the version was lost from the index");
+  assert.deepEqual(leaks(secrets, "A=1"), []);
+});
+
+test("the store is named after the place VS Code runs in", () => {
+  assert.match(storeName(false), /OS credential store/);
+  assert.match(storeName(true), /browser/);
 });

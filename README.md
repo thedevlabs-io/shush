@@ -13,7 +13,8 @@ DATABASE_URL   ••••••••••••••   👁
 ## Features
 
 - **Masked by default.** Built-in file types open straight into the redacted
-  editor. The raw file never shows, not even for a moment.
+  editor, once VS Code has loaded Shush. See
+  [when a raw file can show](#when-a-raw-file-can-show).
 - **Reveal one value or all of them.** Use the eye button on a row, or
   **Reveal all** in the toolbar.
 - **Edit in place.** Change a value in its masked field and Shush writes it
@@ -25,7 +26,7 @@ DATABASE_URL   ••••••••••••••   👁
   stay masked.
 - **Protect your own files.** Add glob patterns in `.shushrc.json` or in
   settings.
-- **Version history (opt-in).** Keep snapshots in your OS credential store and
+- **Version history (opt-in).** Keep snapshots in a credential store and
   compare versions key by key, still masked.
 - **Easy to read, light and dark.** Shush has the look of
   [thedevlabs.io](https://www.thedevlabs.io) and follows your theme from light to
@@ -49,6 +50,27 @@ These patterns open in the redacted editor by default:
 To open one of them as plain text, click **Open as text** in the toolbar, or use
 **Reopen Editor With...** in the editor tab menu.
 
+### When a raw file can show
+
+- **A file that VS Code opens before it has loaded Shush.** This happens right
+  after you install Shush, and the first time VS Code starts with it. The file
+  shows as text for a moment. Shush then moves it to the redacted editor, also in
+  tabs behind others.
+- **A tab with unsaved changes** at that moment. Shush opens the redacted editor
+  in front of it and closes the text tab when you save, so nothing you typed is
+  lost. If you close the redacted editor first, the text tab stays.
+- **A file you open as text yourself.** It is masked again after you close it or
+  reload the window. If you set the text editor for a built-in file in
+  `workbench.editorAssociations`, it always opens as text. For a file that matches
+  your own patterns, only **Open as text** works: Shush masks it again after
+  **Reopen Editor With...**.
+- **Other parts of VS Code.** Search results show lines of the file, and a
+  comparison, such as the changes view of Git, shows both sides as text. Another
+  extension can open a file as text too. To compare safely, use
+  [version history](#version-history).
+- **A folder you don't trust.** VS Code turns Shush off in Restricted Mode, so
+  files open as text there.
+
 ### Add your own patterns
 
 Some projects keep secrets in other files (`firebase.json`, `*.secrets.json`).
@@ -59,7 +81,8 @@ There are two ways to protect them:
 2. Add globs to the `shush.patterns` setting (user or workspace).
 
 `.shushrc.json` is meant to be committed, so your whole team gets the same
-protection:
+protection. In a pattern, `*` is any part of a name, `**` any folders, and `?` one
+character:
 
 ```json
 {
@@ -73,9 +96,9 @@ the file.
 
 > **Note:** VS Code cannot add file associations at runtime. Files that match
 > your own patterns open in the text editor first and Shush then swaps them into
-> the redacted editor, so the raw file can show for a moment. The built-in
-> patterns do not have this problem. Keep real secrets in `.env` or `.dev.vars`
-> files where you can.
+> the redacted editor, so the raw file can show for a moment each time.
+> For the built-in patterns this is limited to the cases above. Keep real secrets in
+> `.env` or `.dev.vars` files where you can.
 
 ## Find
 
@@ -147,16 +170,20 @@ absent in **From**. Set **From** to *Nothing* to see a single version.
 - **Easy to delete.** When you turn history off, Shush asks whether to delete
   the stored snapshots. **Shush: Delete All Stored Version History** deletes
   everything at any time.
-- **No silent failures.** If the credential store cannot be written, Shush tells
+- **No silent failures.** If the store cannot be written, Shush tells
   you.
 
-`SecretStorage` uses the credential store of your operating system:
+Where `SecretStorage` keeps them depends on where VS Code runs:
 
 | Platform | Backing store |
 |---|---|
 | macOS | Keychain |
 | Windows | Credential Manager (DPAPI, tied to your Windows account) |
 | Linux | gnome-keyring or KWallet, through libsecret |
+| VS Code in the browser | The storage of that browser, on any system |
+
+In the browser, another browser does not have your snapshots, and they are gone when
+you clear the site data.
 
 On Linux **without** a keyring (some minimal desktops, WSL, containers, SSH
 sessions), VS Code uses a weaker local store, where the key is kept next to the

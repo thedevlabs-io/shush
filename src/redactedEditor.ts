@@ -2,7 +2,7 @@
 // ABOUTME: Handles env (KEY=VALUE) files and JSON files (key-aware leaf redaction).
 
 import * as vscode from "vscode";
-import { HistoryStore } from "./history";
+import { HistoryStore, storeName } from "./history";
 import { addToJson, jsonParents, type JsonParent } from "./jsonFile";
 import { envKeyName, isValidEnvKey, sanitizeEnvValue, type SnapshotMeta, type TextChange } from "./model";
 import { changeFor, parseText, toEntries, type Format, type Parsed, type ValueEdit } from "./rows";
@@ -11,6 +11,7 @@ import { HistoryPanel } from "./historyPanel";
 import { filterRows } from "./search";
 import { sharedStyles } from "./style";
 import { basename } from "./glob";
+import { VIEW_TYPE } from "./builtIn";
 import {
   CLOSE_ICON,
   contentSecurityPolicy,
@@ -79,7 +80,7 @@ function stamp(at: number): string {
 // ---- provider ------------------------------------------------------------
 
 export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvider {
-  public static readonly viewType = "shush.redactedEditor";
+  public static readonly viewType = VIEW_TYPE;
 
   public static register(history: HistoryStore, fonts: vscode.Uri): vscode.Disposable {
     return vscode.window.registerCustomEditorProvider(
@@ -183,11 +184,18 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
         await this.restoreVersion(document, Number(msg.at));
         await postVersions();
       } else if (msg.type === "clearHistory") {
-        await this.history.clearFile(document.uri.toString());
+        try {
+          await this.history.clearFile(document.uri.toString());
+        } catch (error) {
+          console.error("[Shush] failed to delete the history of a file", error);
+          void vscode.window.showErrorMessage("Shush: the history of this file may not be deleted. Try again.");
+        }
         await postVersions();
       }
     });
   }
+
+  private readonly store = storeName(vscode.env.uiKind === vscode.UIKind.Web);
 
   /** Files we've already warned about, so a failing keychain nags once, not on every save. */
   private readonly warned = new Set<string>();
@@ -215,7 +223,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       if (!this.warned.has(key)) {
         this.warned.add(key);
         void vscode.window.showWarningMessage(
-          "Shush: couldn't write to the OS credential store, so version history is not being saved."
+          `Shush: couldn't write to ${this.store}, so version history is not being saved.`
         );
       }
     }
@@ -667,7 +675,7 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
       p.className = 'hint';
       p.textContent =
         'Version history is off. When on, Shush keeps a snapshot of this file each time ' +
-        'you save it, encrypted in your OS credential store and never in the project folder.';
+        'you save it, in ' + ${JSON.stringify(this.store)} + ' and never in the project folder.';
       box.appendChild(p);
       const wrap = document.createElement('div');
       wrap.className = 'hint';

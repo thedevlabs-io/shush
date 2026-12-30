@@ -1,5 +1,5 @@
 // ABOUTME: Opt-in local version history for protected secret files. Snapshots are held in
-// ABOUTME: VS Code SecretStorage (OS keychain) — never written to disk or into the workspace.
+// ABOUTME: VS Code SecretStorage (OS keychain, or the browser) — never written to disk or into the workspace.
 
 import { fileId, prune, toMeta, type Snapshot, type SnapshotMeta } from "./model";
 
@@ -16,6 +16,11 @@ const INDEX_KEY = "shush.history.index";
  * bigger; a 256 KB .env is not a real secrets file.
  */
 export const MAX_SNAPSHOT_BYTES = 256 * 1024;
+
+/** What backs SecretStorage. VS Code in the browser has no OS credential store: it saves in that one browser. */
+export function storeName(inBrowser: boolean): string {
+  return inBrowser ? "this browser's storage" : "your OS credential store";
+}
 
 /** The slice of `vscode.SecretStorage` we use — narrowed so tests can fake it. */
 export interface SecretStore {
@@ -103,9 +108,10 @@ export class HistoryStore {
     return kept;
   }
 
+  /** Rejects when the store can't be read: an index taken for empty would be written over, and its buckets lost. */
   private async readIndex(): Promise<Record<string, string>> {
+    const raw = await this.secrets.get(INDEX_KEY);
     try {
-      const raw = await this.secrets.get(INDEX_KEY);
       const parsed: unknown = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === "object"
         ? (parsed as Record<string, string>)
@@ -164,20 +170,48 @@ export class HistoryStore {
     });
   }
 
+  /** Every file that can have a bucket. The index alone may be behind, see `clearAll`. */
+  private async knownIds(alsoKnown: string[]): Promise<Set<string>> {
+    return new Set([...Object.keys(await this.readIndex()), ...alsoKnown.map(fileId)]);
+  }
+
+  /** A bucket that can't be read counts, so that nobody hears there is nothing when there may be. */
+  private async hasBucket(id: string): Promise<boolean> {
+    try {
+      return Boolean(await this.secrets.get(ENTRY_PREFIX + id));
+    } catch {
+      return true;
+    }
+  }
+
+  /** False in a browser that never stored a version, also when the setting was on in another one. */
+  async hasSnapshots(alsoKnown: string[] = []): Promise<boolean> {
+    try {
+      for (const id of await this.knownIds(alsoKnown)) {
+        if (await this.hasBucket(id)) {
+          return true;
+        }
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
   /**
-   * Purge every snapshot this extension holds. `alsoKnown` lets the caller name
+   * Purge every snapshot this extension holds, and return for how many files there were any. `alsoKnown` lets the caller name
    * files it knows about (currently-open protected documents) so a bucket whose
    * index entry was somehow lost still gets deleted.
    */
   async clearAll(alsoKnown: string[] = []): Promise<number> {
     return this.serialize(async () => {
-      const index = await this.readIndex();
-      const ids = new Set([...Object.keys(index), ...alsoKnown.map(fileId)]);
-      for (const id of ids) {
+      let cleared = 0;
+      for (const id of await this.knownIds(alsoKnown)) {
+        cleared += Number(await this.hasBucket(id));
         await this.secrets.delete(ENTRY_PREFIX + id);
       }
       await this.secrets.delete(INDEX_KEY);
-      return ids.size;
+      return cleared;
     });
   }
 }

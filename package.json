@@ -51,19 +51,7 @@
         "displayName": "Redacted (Shush)",
         "selector": [
           {
-            "filenamePattern": "**/.env"
-          },
-          {
-            "filenamePattern": "**/.env.*"
-          },
-          {
-            "filenamePattern": "**/*.env"
-          },
-          {
-            "filenamePattern": "**/.dev.vars"
-          },
-          {
-            "filenamePattern": "**/.dev.vars.*"
+            "filenamePattern": "**/{*.env,.env.*,.dev.vars,.dev.vars.*}"
           }
         ],
         "priority": "default"
@@ -113,7 +101,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "markdownDescription": "Keep a version history of protected files. **Off by default.** A snapshot is taken on each save and stored encrypted in your OS credential store, never in the workspace, so it cannot be committed. This is a user setting only: a workspace cannot turn it on for you.",
+          "markdownDescription": "Keep a version history of protected files. **Off by default.** A snapshot is taken on each save and stored encrypted in your OS credential store, never in the workspace, so it cannot be committed. In VS Code in the browser, the storage of that browser holds it instead. This is a user setting only: a workspace cannot turn it on for you.",
           "order": 1
         },
         "shush.history.maxVersions": {

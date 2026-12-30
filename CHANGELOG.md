@@ -28,6 +28,33 @@ All notable changes to Shush are documented here. This project follows
   letters depended on a font on your computer. The new one is centred, drawn as
   shapes and readable at small sizes.
 
+### Fixed
+
+- **A secrets file that was already open no longer stays open as text.** A `.env`
+  file that VS Code opened before it knew Shush showed all of its values until you
+  closed it.
+  - **Why:** VS Code opens files without waiting for its extensions. This happened
+    right after installing Shush, and when VS Code started with it for the first time.
+    Shush only looked at open files that matched your own patterns.
+  - **Impact:** when Shush starts, it moves open `.env` and `.dev.vars` files to the
+    redacted editor, also in tabs behind others. The raw file can still show for a
+    moment before that, and the README now says when. Unsaved changes are kept.
+- **The text tab closes after a file moved to the redacted editor.** Before, the tab
+  with the raw file could stay behind it for files that match your own patterns.
+- **VS Code no longer says "There are multiple default editors available"** when you
+  open a `.env` file.
+  - **Why:** two of the patterns of Shush matched that name, and VS Code took them for
+    two editors.
+  - **Impact:** one pattern covers the same files as before.
+- **The history tab shows a single version again.** With **From** set to *Nothing*,
+  it said "Nothing changed between these versions" and listed no keys.
+- **The history texts are true for VS Code in the browser.** They named the credential
+  store of your OS, but there the snapshots stay in the storage of that one browser.
+  - **Impact:** the dialog, the history panel, the setting and the README say so. When
+    nothing is stored, Shush no longer offers to delete snapshots or says that it did.
+- **Shush says so when stored versions could not be deleted**, instead of reporting
+  success while the credential store can't be read.
+
 ### Internal
 
 - `style.ts` holds the look of both webviews, and `style.test.ts` checks the
@@ -36,6 +63,9 @@ All notable changes to Shush are documented here. This project follows
 - The Content Security Policy also allows the extension's own fonts, and the
   webviews can read only the folder of those fonts.
 - `.env` and `.dev.vars` files stay out of the package at any depth.
+- `builtIn.ts` holds the pattern of the built-in files, with a test for each name and
+  one that compares it with `package.json`. `swap.ts` holds the rules for moving an open
+  file, with tests.
 
 ## [0.4.2] - 2026-12-30
 
