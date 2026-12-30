@@ -22,8 +22,8 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
   take protection away. File access is passed in, so it is unit-tested.
 - **`redactedEditor.ts`** — the `RedactedEnvEditorProvider`
   (`CustomTextEditorProvider`). Parses the document, renders a webview of
-  key/value rows, and writes edits back via `WorkspaceEdit`. Contains the full
-  webview HTML/CSS/JS inline in `html()`.
+  key/value rows, and writes edits back via `WorkspaceEdit`. Contains the
+  webview's HTML and JS inline in `html()`, and the CSS of its own layout.
 - **`history.ts`** — `HistoryStore`, the opt-in snapshot store. Snapshots go into
   `context.secrets` (`SecretStorage`), one JSON bucket per file keyed by a sha256
   of the URI, plus an index key so "clear all" can find every bucket. **Never
@@ -54,7 +54,9 @@ All source files are in `src/`, bundled by esbuild into a single CJS file.
   references) and why `html()` binds it to a `const` (the minified build renames
   the declaration).
 - **`webview.ts`** — what both webviews share: the per-render script nonce, the
-  Content Security Policy and the icons.
+  Content Security Policy, the addresses of the fonts and the icons.
+- **`style.ts`** — the look of both webviews: colours, fonts, buttons, fields,
+  pills and rows. See "The look" below.
 - **`glob.ts`** — a hand-rolled minimal glob matcher (`**`, `*`, `?` only) for the
   user patterns, and `basename`. No external glob dependency.
 
@@ -113,6 +115,31 @@ extension. The history tab gets its rows in its HTML and sends `select` and
 values are masked like the live ones. A strict CSP with a per-render nonce guards
 both inline scripts.
 
+### The look (`style.ts`)
+
+**The owner decided (December 2026) that both webviews follow The Dev Labs look, the
+colours and controls of the logo and of thedevlabs.io, and not the editor's theme.**
+Don't turn this back into theme colours.
+
+- Colours come from the variables in `style.ts` and nowhere else. A webview adds only
+  the layout of its own parts. `style.test.ts` checks this, and the contrast.
+- **Light or dark follows the kind of the active theme**, from the class VS Code puts
+  on `<body>`, live. Never the setting of the OS.
+- **High contrast keeps VS Code's own colours**, with visible borders. That is for
+  access. The size of the editor's text counts in every theme, for the same reason.
+- One orange button per area, for its main action. Text on orange is `#0e0e10`, never
+  white. Red, green and amber only where they mean something, next to a word.
+- **A mask never depends on a font or on CSS.** A masked field is a password field and
+  a masked cell of the history tab holds dots, so nothing shows while a font loads or
+  the theme changes. A revealed value has a slashed zero and no ligatures.
+- The fonts are Geist and Geist Mono, from the `@fontsource-variable` packages.
+  `scripts/copy-fonts.mjs` puts them and their licence (OFL) in `dist/fonts` during the
+  build. That folder is the only one the webviews may read.
+- The icon is `media/logo.svg`, drawn as paths. After a change, export it to
+  `media/icon.png` at 256x256.
+- Menus, input boxes, notifications and the list of a dropdown belong to VS Code or to
+  the OS. Never write to the user's settings to colour them.
+
 ## Build and test
 
 ```bash
@@ -131,11 +158,14 @@ gives `@vscode/vsce` a minimatch without known vulnerabilities. Remove it when t
 
 ## Conventions specific to this repo
 
-- `README.md` is the Marketplace page, and this repo is private. Link only to
-  public pages. `vsce` stops at a relative link or picture, because the manifest
-  names no `repository`.
+- **This repo is public.** Everything in it, commits and pull requests included, can
+  be read by anyone: no real secrets, personal addresses, local paths or names of
+  private repos, and only invented values in tests and screenshots.
+- `README.md` is the Marketplace page. Links to this repo work there, as full
+  addresses: `vsce` stops at a relative link or picture, because the manifest names
+  no `repository`.
 - Source files start with a 2-line `ABOUTME:` comment.
-- No runtime dependencies — only dev tooling (esbuild, typescript, types). Keep
+- No runtime dependencies — only dev tooling (esbuild, typescript, types, fonts). Keep
   it that way; the glob matcher is deliberately in-house to avoid a dependency.
 - `dist/extension.js` is the shipped artifact (referenced by `main`); rebuild
   before packaging (`vscode:prepublish` handles this).

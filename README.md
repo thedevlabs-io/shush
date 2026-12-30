@@ -27,8 +27,10 @@ DATABASE_URL   ••••••••••••••   👁
   settings.
 - **Version history (opt-in).** Keep snapshots in your OS credential store and
   compare versions key by key, still masked.
-- **Looks native.** The editor uses your VS Code theme, including light and
-  high-contrast themes.
+- **Easy to read, light and dark.** Shush has the look of
+  [thedevlabs.io](https://www.thedevlabs.io) and follows your theme from light to
+  dark. In a high-contrast theme it uses the colours of that theme. A revealed
+  value is set in a font that keeps `0` and `O`, and `1`, `l` and `I`, apart.
 
 ## Install
 
@@ -188,3 +190,6 @@ Found a bug, or want something changed? Write to us at
 ## License
 
 MIT © thedevlabs-io
+
+The fonts Geist and Geist Mono are included under the SIL Open Font License 1.1.
+Its text is in the extension, next to the fonts.

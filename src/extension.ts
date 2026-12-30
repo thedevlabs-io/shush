@@ -181,7 +181,8 @@ export function activate(context: vscode.ExtensionContext): void {
       maxVersions: config.get<number>(MAX_VERSIONS_KEY, 10),
     };
   });
-  context.subscriptions.push(RedactedEnvEditorProvider.register(history));
+  const fonts = vscode.Uri.joinPath(context.extensionUri, "dist", "fonts");
+  context.subscriptions.push(RedactedEnvEditorProvider.register(history, fonts));
 
   void store.reload().then(() => sweepOpenTabs(store));
 

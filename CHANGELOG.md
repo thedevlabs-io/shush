@@ -5,6 +5,38 @@ All notable changes to Shush are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Changed
+
+- **The redacted editor and the history tab have The Dev Labs look.** Colours,
+  buttons, fields, fonts and the icon now match thedevlabs.io.
+  - **Why:** the screens took their colours from the theme of the editor, so the
+    main buttons were blue in many themes and Shush looked different everywhere.
+  - **Impact:** the screens no longer take the colours of your theme. They still
+    follow it from light to dark, as it changes. **High-contrast themes keep
+    their own colours.** Commands, settings, stored versions and the way values
+    are masked are as before.
+- **Revealed values are easier to read.** They are in Geist Mono, with a slashed
+  zero and without ligatures, so `0` and `O`, and `1`, `l` and `I`, can be told
+  apart. The history tab shows a long value or a key over several lines in full.
+  - **Impact:** the fonts are part of the extension. Nothing is downloaded, and a
+    value is masked before, while and after they load.
+- **Long names and narrow editors work.** A long name wraps instead of pushing its
+  value off the screen, and in a narrow editor the value goes below the name.
+- **A new icon.** The last dot of "sh..." almost touched the edge of the tile, and the
+  letters depended on a font on your computer. The new one is centred, drawn as
+  shapes and readable at small sizes.
+
+### Internal
+
+- `style.ts` holds the look of both webviews, and `style.test.ts` checks the
+  contrast of the text and that no colour of the theme is used outside high
+  contrast.
+- The Content Security Policy also allows the extension's own fonts, and the
+  webviews can read only the folder of those fonts.
+- `.env` and `.dev.vars` files stay out of the package at any depth.
+
 ## [0.4.2] - 2026-12-30
 
 ### Security

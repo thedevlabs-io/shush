@@ -2,7 +2,7 @@
   "name": "shush",
   "displayName": "Shush: Redacted .env Editor",
   "description": "Open .env, .dev.vars and JSON config files with every value masked, so secrets stay hidden during calls, demos and screen shares.",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
@@ -130,8 +130,9 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run lint && npm test && npm run build",
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
-    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "fonts": "node scripts/copy-fonts.mjs",
+    "build": "npm run fonts && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --minify",
+    "watch": "npm run fonts && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
     "compile": "tsc -p ./ --noEmit",
     "lint": "eslint .",
     "test": "npm run compile && esbuild src/*.test.ts --bundle --outdir=dist --out-extension:.js=.cjs --platform=node --format=cjs && node --test dist/*.test.cjs",
@@ -139,6 +140,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^4.1.1",

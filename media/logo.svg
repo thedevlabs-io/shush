@@ -1,22 +1,5 @@
-<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Shush logo">
-  <defs>
-    <linearGradient id="fg" x1="20" y1="48" x2="120" y2="82" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#f47c20"/>
-      <stop offset="1" stop-color="#d9660c"/>
-    </linearGradient>
-  </defs>
-
-  <!-- rounded tile background (thedevlabs.io near-black) -->
-  <rect x="4" y="4" width="120" height="120" rx="26" fill="#0e0e10"/>
-  <rect x="4.5" y="4.5" width="119" height="119" rx="25.5" fill="none" stroke="#f4f3f1" stroke-opacity="0.07"/>
-
-  <!-- "sh" wordmark in the brand code font -->
-  <text x="20" y="82" font-family="'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace" font-size="42" font-weight="700" fill="url(#fg)">sh</text>
-
-  <!-- trailing dots: the hushed "sh…", echoing the masked value field -->
-  <g fill="url(#fg)">
-    <circle cx="78" cy="76" r="6"/>
-    <circle cx="96" cy="76" r="6"/>
-    <circle cx="114" cy="76" r="6"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Shush logo">
+  <rect width="128" height="128" rx="32" fill="#0e0e10"/>
+  <path fill="#f47c20" d="M42.71 77.66Q35.61 77.66 31.12 75.83Q26.64 73.99 24.38 70.79Q22.11 67.60 21.80 63.54L35.37 63.07Q35.84 65.88 37.56 67.28Q39.27 68.69 42.78 68.69Q45.51 68.69 46.96 67.75Q48.40 66.82 48.40 65.02Q48.40 63.85 47.81 63.07Q47.23 62.29 45.55 61.67Q43.88 61.04 40.68 60.50Q33.89 59.41 29.99 57.81Q26.09 56.21 24.53 53.71Q22.97 51.22 22.97 47.47Q22.97 41.31 27.85 37.57Q32.72 33.82 42.55 33.82Q49.18 33.82 53.39 35.69Q57.60 37.57 59.79 40.88Q61.97 44.20 62.21 48.56L48.87 49.03Q48.79 47.08 48.09 45.68Q47.39 44.27 45.98 43.53Q44.58 42.79 42.39 42.79Q39.82 42.79 38.30 43.92Q36.78 45.05 36.78 47Q36.78 48.33 37.40 49.23Q38.03 50.12 39.55 50.67Q41.07 51.22 43.72 51.61Q50.43 52.46 54.48 54.14Q58.54 55.82 60.37 58.43Q62.21 61.04 62.21 64.79Q62.21 71.03 57.02 74.34Q51.83 77.66 42.71 77.66M80.69 76.72L67.28 76.72L67.28 21.34L80.69 21.34L80.69 44.66L78.90 44.82Q79.44 41.08 81.28 38.66Q83.11 36.24 85.88 35.03Q88.65 33.82 91.92 33.82Q96.68 33.82 99.84 35.85Q103 37.88 104.60 41.47Q106.20 45.05 106.20 49.73L106.20 76.72L92.78 76.72L92.78 52.78Q92.78 48.64 91.53 46.46Q90.29 44.27 87.24 44.27Q84.12 44.27 82.41 46.50Q80.69 48.72 80.69 53.17"/>
+  <g fill="#f4f3f1"><circle cx="39" cy="99.16" r="7.5"/><circle cx="64" cy="99.16" r="7.5"/><circle cx="89" cy="99.16" r="7.5"/></g>
 </svg>
