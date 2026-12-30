@@ -2,7 +2,7 @@
   "name": "shush",
   "displayName": "Shush: Redacted .env Editor",
   "description": "Open .env, .dev.vars and JSON config files with every value masked, so secrets stay hidden during calls, demos and screen shares.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "publisher": "thedevlabs-io",
   "author": {
     "name": "thedevlabs-io"
@@ -141,10 +141,15 @@
     "@eslint/js": "^9.39.5",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.9.2",
-    "esbuild": "^0.20.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "typescript": "^5.4.0",
-    "typescript-eslint": "^8.66.0"
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.25"
+    }
   }
 }
