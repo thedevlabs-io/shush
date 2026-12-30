@@ -114,7 +114,7 @@ export class HistoryPanel {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>${sharedStyles(fontUris(webview, fonts))}
-  .bar .summary { font-size: 13px; color: var(--muted); }
+  .bar .summary { font-size: 12px; color: var(--muted); }
   .picker .arrow { display: inline-flex; color: var(--muted); }
   .picker .arrow svg { width: 16px; height: 16px; }
   .picker label { color: var(--muted); font-weight: 500; }
@@ -122,10 +122,10 @@ export class HistoryPanel {
   .picker .restore { margin-left: auto; }
 
   #table:empty { display: none; }
-  th { color: var(--muted); background: var(--table-head); font-size: 13px; font-weight: 600;
+  th { color: var(--muted); background: var(--table-head); font-size: 12px; font-weight: 500;
        border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
   th:first-child { width: 26%; }
-  .compare th:nth-child(2) { width: 118px; }
+  .compare th:nth-child(2) { width: 110px; }
   .compare td:nth-child(2) { padding-right: 0; }
   tr:nth-child(2) td { border-top: 0; }
   .mask { display: flex; align-items: center; gap: 6px; }
@@ -147,7 +147,7 @@ export class HistoryPanel {
     #table td.key { padding-top: 10px; }
     #table tr + tr + tr { border-top: 1px solid var(--border); }
     #table td:empty { display: none; }
-    #table td.val::before { content: attr(data-side); font-size: 13px; color: var(--muted); }
+    #table td.val::before { content: attr(data-side); font-size: 12px; font-weight: 500; color: var(--muted); }
   }
 </style>
 </head>

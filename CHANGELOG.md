@@ -31,8 +31,8 @@ All notable changes to Shush are documented here. This project follows
 ### Internal
 
 - `style.ts` holds the look of both webviews, and `style.test.ts` checks the
-  contrast of the text and that no colour of the theme is used outside high
-  contrast.
+  contrast, the weight and the size of the text, and that no colour of the theme
+  is used outside high contrast.
 - The Content Security Policy also allows the extension's own fonts, and the
   webviews can read only the folder of those fonts.
 - `.env` and `.dev.vars` files stay out of the package at any depth.

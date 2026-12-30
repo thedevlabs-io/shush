@@ -444,17 +444,17 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
 
   #rows:empty { display: none; }
   .keys { width: 34%; }
-  .eyes { width: 58px; }
+  .eyes { width: 56px; }
   td.key { padding-left: calc(16px + min(var(--depth) * 16px, 16vw)); }
   td.act { padding: 0 16px 0 0; }
   td.val { padding-right: 8px; }
-  tr.container td { color: var(--muted); font-weight: 600; background: var(--table-head); }
+  tr.container td { color: var(--muted); background: var(--table-head); }
   .twisty { margin-right: 6px; color: var(--accent-ink); }
   .locked { padding-top: 4px; }
 
   .find { display: none; }
   .find input:not([type=checkbox]) { flex: 1 1 200px; width: auto; }
-  .find label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+  .find label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   .find .count { min-width: 86px; text-align: right; }
   mark { color: var(--accent-ink); background: var(--accent-soft); border-radius: 3px;
          box-shadow: 0 0 0 1px var(--accent-ink); }
@@ -464,7 +464,8 @@ export class RedactedEnvEditorProvider implements vscode.CustomTextEditorProvide
   .versions ul { list-style: none; margin: 0 0 10px; padding: 0; }
   .versions li { display: flex; align-items: center; gap: 8px; padding: 6px 0;
                  border-bottom: 1px solid var(--border); }
-  .versions .when { margin-right: auto; font-size: 13px; }
+  .versions .when { margin-right: auto; }
+  .versions > .hint { font-size: 13px; }
   .versions .hint + .hint { padding-top: 10px; }
 
   /* A name goes above its value when there is no room beside it. */

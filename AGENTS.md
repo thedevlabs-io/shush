@@ -122,13 +122,17 @@ colours and controls of the logo and of thedevlabs.io, and not the editor's them
 Don't turn this back into theme colours.
 
 - Colours come from the variables in `style.ts` and nowhere else. A webview adds only
-  the layout of its own parts. `style.test.ts` checks this, and the contrast.
+  the layout of its own parts. `style.test.ts` checks this, the contrast, and
+  every weight and size.
 - **Light or dark follows the kind of the active theme**, from the class VS Code puts
   on `<body>`, live. Never the setting of the OS.
 - **High contrast keeps VS Code's own colours**, with visible borders. That is for
   access. The size of the editor's text counts in every theme, for the same reason.
 - One orange button per area, for its main action. Text on orange is `#0e0e10`, never
   white. Red, green and amber only where they mean something, next to a word.
+- **The text is light, by the owner's choice.** 400 for all text, names and values, 500
+  for buttons, table heads, labels and pills (400 for the choices that are not selected), 600 for the title only, never more. The
+  base size is 13px. Separate things with the muted colour or space, not with weight.
 - **A mask never depends on a font or on CSS.** A masked field is a password field and
   a masked cell of the history tab holds dots, so nothing shows while a font loads or
   the theme changes. A revealed value has a slashed zero and no ligatures.

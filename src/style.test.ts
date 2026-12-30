@@ -1,4 +1,4 @@
-// ABOUTME: Keeps the look from drifting: readable contrast, no colour of the editor's theme outside high contrast,
+// ABOUTME: Keeps the look from drifting: readable contrast, light text, the theme's colours in high contrast only,
 // ABOUTME: and a CSP that lets in nothing but the fonts. Run with `npm test`, from the root of the repo.
 
 import { test } from "node:test";
@@ -107,6 +107,50 @@ test("the colours of the editor's theme are used in high contrast only", () => {
       assert.deepEqual(ownColours(own), [], `${file} has a colour of its own`);
     }
   }
+});
+
+test("the text stays light: 600 for the title, 500 for controls, 400 for the rest", () => {
+  const css = [sharedStyles({ sans: "sans", mono: "mono" })];
+  for (const file of readdirSync("src").filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))) {
+    const source = readFileSync(`src/${file}`, "utf8");
+    if (source.includes("<style>")) {
+      const end = source.indexOf("</style>");
+      css.push(source.slice(source.indexOf("<style>") + 7, end).replace(/\$\{[^}]*\}/g, ""));
+      const page = source.slice(end);
+      assert.doesNotMatch(page, /<(b|strong|h[2-6])\b|font-?(weight|size|variation)|style\.font|cssText/i, `${file} sets type`);
+    }
+  }
+  const type: Record<string, string> = {};
+  for (const [, selector = "", rule = ""] of css.join("\n").replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    const own = [...rule.matchAll(/(?<![-\w])(font(?:-weight|-size|-variation-settings)?|--code-size|-webkit-text-stroke)\s*:\s*([^;]+)/gi)];
+    if (own.length && !selector.includes("@font-face")) {
+      const name = selector.trim().replace(/\s+/g, " ");
+      type[name] = [type[name], ...own.map(([, property = "", value = ""]) => `${property.replace("font-", "")} ${value.trim()}`)]
+        .filter(Boolean)
+        .join(", ");
+    }
+  }
+  // A change here is a change of the look the owner chose. See "The look" in AGENTS.md.
+  assert.deepEqual(type, {
+    ":root": "--code-size max(13px, var(--vscode-editor-font-size, 13px))",
+    body: "font 400 13px/1.5 var(--sans)",
+    ".bar .name": "size 16px, weight 600",
+    button: "font 500 13px/1.5 var(--sans)",
+    ".scope button[aria-pressed=false]": "weight 400",
+    "input, select": "size var(--code-size)",
+    select: "size 13px",
+    ".pill": "size 12px, weight 500",
+    ".hint": "size 12px",
+    ".key": "size var(--code-size)",
+    ".find label": "weight 500",
+    ".versions > .hint": "size 13px",
+    ".bar .summary": "size 12px",
+    ".picker label": "weight 500",
+    th: "size 12px, weight 500",
+    ".mask code": "size var(--code-size)",
+    "#table td.val::before": "size 12px, weight 500",
+  });
+  assert.match(css.join(), /body \{[^}]*text-rendering: optimizeLegibility;\s*-webkit-font-smoothing: antialiased/);
 });
 
 test("the CSP lets in the nonced script, inline styles and the fonts, and nothing else", () => {
